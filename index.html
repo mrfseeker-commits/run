@@ -1151,6 +1151,7 @@
                 <span id="date-text"></span>
                 <span id="sunrise-info" class="sunrise-info"></span>
             </h2>
+            <p id="forecast-status" class="service-forecast-meta" role="status" aria-live="polite"></p>
             <!-- 04~08 Timeline -->
             <div id="timeline" class="timeline-container hidden">
                 <span class="forecast-source-badge">
@@ -1270,11 +1271,34 @@
         let serviceForecastData = null;
         let forecastDateKey = null;
 
-        function toLocalDateKey(date) {
-            const year = date.getFullYear();
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const day = String(date.getDate()).padStart(2, '0');
-            return `${year}-${month}-${day}`;
+        const forecastHours = ['04:00', '05:00', '06:00', '07:00', '08:00'];
+        const koreaParts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        });
+
+        function koreaTimeParts(date) {
+            return Object.fromEntries(koreaParts.formatToParts(date).map(x => [x.type, x.value]));
+        }
+
+        function forecastContext(now) {
+            const k = koreaTimeParts(now);
+            const today = new Date(Date.UTC(+k.year, +k.month - 1, +k.day));
+            const tomorrow = +k.hour >= 7;
+            const target = new Date(today.getTime() + (tomorrow ? 86400000 : 0));
+            return { today, target, tomorrow, key: target.toISOString().slice(0, 10) };
+        }
+
+        function validateForecast(data, dateKey) {
+            if (data?.target_date !== dateKey.replace(/-/g, '')) return 'pending';
+            if (!Array.isArray(data.rows) || data.rows.length !== forecastHours.length ||
+                !data.rows.every((row, i) => row && row.time === forecastHours[i] &&
+                    Number.isFinite(row.temp) && row.temp >= -60 && row.temp <= 60 && Number.isFinite(row.wind) && row.wind >= 0 &&
+                    Number.isInteger(row.pop) && row.pop >= 0 && row.pop <= 100 &&
+                    Number.isInteger(row.pty) && row.pty >= 0 && row.pty <= 7 &&
+                    ['Clear', 'Cloudy', 'Overcast'].includes(row.sky)) ||
+                !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$/.test(data.issued_at || '')) return 'invalid';
+            return 'ready';
         }
 
         function renderForecastTraining() {
@@ -1362,11 +1386,14 @@
             link.href = data?.source_url || 'https://weather.naver.com/compare/07200124';
             meta.textContent = services.length
                 ? `${data.target_hours || '04:00-08:00'} · ${services.length}개 서비스 · ${data.updated_at || ''}`
-                : '서비스별 예보 데이터가 없습니다.';
+                : (data?.message || '서비스별 예보 데이터가 없습니다.');
 
             list.innerHTML = '';
             if (!services.length) {
-                list.innerHTML = '<div class="schedule-empty">서비스별 예보 데이터가 없습니다.</div>';
+                const message = document.createElement('div');
+                message.className = 'schedule-empty';
+                message.textContent = meta.textContent;
+                list.appendChild(message);
                 return;
             }
 
@@ -1402,20 +1429,18 @@
             }
         }
 
-        async function loadServiceForecast() {
+        async function loadServiceForecast(dateKey = forecastDateKey) {
             try {
-                const response = await fetch('service_weather_data.json?v=' + new Date().getTime());
+                const response = await fetch('service_weather_data.json?v=' + Date.now());
                 if (!response.ok) throw new Error('Service forecast not found');
                 const data = await response.json();
-                renderServiceForecast(data);
+                if (dateKey !== forecastDateKey) return;
+                renderServiceForecast(data?.target_date === dateKey.replace(/-/g, '')
+                    ? data : { services: [], message: '해당 날짜의 비교 예보 갱신 대기 중입니다.' });
             } catch (error) {
-                renderServiceForecast({
-                    target_hours: '04:00-08:00',
-                    source_url: 'https://weather.naver.com/compare/07200124',
-                    updated_at: '',
-                    services: []
-                });
-                console.log('Service forecast load failed:', error);
+                if (dateKey === forecastDateKey) {
+                    renderServiceForecast({ services: [], message: '비교 예보를 불러오지 못했습니다.' });
+                }
             }
         }
 
@@ -1476,51 +1501,36 @@
             }
         }
 
-        function updateDate() {
-            const now = new Date();
-            const month = now.getMonth() + 1;
-            const day = now.getDate();
+        function updateDate(now = new Date()) {
+            const { today, target, tomorrow, key } = forecastContext(now);
             const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
-            const weekday = weekdays[now.getDay()];
-            document.getElementById('current-date').innerText = `오늘은 ${month}월 ${day}일 ${weekday}요일`;
-
-            // Timeline Date (Logic matches Python: Hour >= 7 implies Tomorrow)
-            let targetDate = new Date(now);
-            if (now.getHours() >= 7) {
-                targetDate.setDate(targetDate.getDate() + 1);
-            }
-            forecastDateKey = toLocalDateKey(targetDate);
+            const dateLabel = date => `${date.getUTCMonth() + 1}월 ${date.getUTCDate()}일 ${weekdays[date.getUTCDay()]}요일`;
+            document.getElementById('current-date').innerText = `오늘은 ${dateLabel(today)}`;
+            if (key === forecastDateKey) return false;
+            forecastDateKey = key;
+            sunriseMinutes = null;
+            document.getElementById('sunrise-info').textContent = '';
+            document.getElementById('date-text').innerText = `${tomorrow ? '내일' : '오늘'} 새벽 - ${dateLabel(target)}`;
+            document.getElementById('timeline-date').classList.remove('hidden');
+            showForecastUnavailable('예보 날짜를 확인하고 있습니다.');
             renderForecastTraining();
-            const tMonth = targetDate.getMonth() + 1;
-            const tDay = targetDate.getDate();
-            const tWeekday = weekdays[targetDate.getDay()];
-            document.getElementById('date-text').innerText = `내일 새벽 - ${tMonth}월 ${tDay}일 ${tWeekday}요일`;
-
-            // Fetch sunrise time for Daejeon (36.35, 127.38)
-            fetchSunrise(targetDate);
+            fetchSunrise(key);
+            return true;
         }
 
-        async function fetchSunrise(targetDate) {
+        async function fetchSunrise(dateKey) {
             try {
-                const dateStr = targetDate.toISOString().split('T')[0];
-                const resp = await fetch(`https://api.sunrise-sunset.org/json?lat=36.35&lng=127.38&date=${dateStr}&formatted=0`);
+                const resp = await fetch(`https://api.sunrise-sunset.org/json?lat=36.35&lng=127.38&date=${dateKey}&formatted=0`);
                 const data = await resp.json();
-
-                if (data.status === 'OK') {
-                    const sunriseUTC = new Date(data.results.sunrise);
-                    const sunriseLocal = sunriseUTC.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
-                    sunriseMinutes = sunriseUTC.getHours() * 60 + sunriseUTC.getMinutes();
-                    document.getElementById('sunrise-info').innerHTML = `<span aria-hidden="true">🌅</span> 일출 ${sunriseLocal}`;
-
-                    if (latestWeatherData) {
-                        render(latestWeatherData);
-                    }
-                }
+                if (data.status !== 'OK' || dateKey !== forecastDateKey) return;
+                const k = koreaTimeParts(new Date(data.results.sunrise));
+                sunriseMinutes = Number(k.hour) * 60 + Number(k.minute);
+                document.getElementById('sunrise-info').textContent = `🌅 일출 ${k.hour}:${k.minute}`;
+                if (latestWeatherData) render(latestWeatherData);
             } catch (e) {
                 console.log('Sunrise fetch failed:', e);
             }
         }
-        updateDate();
 
         // --- 2. Data & Rendering ---
 
@@ -1901,34 +1911,54 @@
             document.getElementById('attire').classList.remove('hidden');
         }
 
-        async function loadData() {
+        function showForecastUnavailable(message) {
+            latestWeatherData = null;
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('timeline').classList.add('hidden');
+            document.getElementById('attire').classList.add('hidden');
+            document.getElementById('forecast-status').textContent = message;
+        }
+
+        async function loadData(dateKey = forecastDateKey) {
             try {
-                // Fetch real data generated by Python script
-                // Add timestamp to prevent caching old data
-                const response = await fetch('weather_data.json?v=' + new Date().getTime());
-                if (!response.ok) throw new Error("File not found");
+                const response = await fetch('weather_data.json?v=' + Date.now());
+                if (!response.ok) throw new Error('Forecast file not found');
                 const data = await response.json();
-                latestWeatherData = data;
-                render(data);
+                if (dateKey !== forecastDateKey) return;
+                const status = validateForecast(data, dateKey);
+                if (status !== 'ready') {
+                    showForecastUnavailable(status === 'pending'
+                        ? '기상청 예보 갱신 대기 중입니다. 이전 날짜 예보는 표시하지 않습니다.'
+                        : '기상청 예보 데이터가 불완전해 표시하지 않습니다.');
+                    return;
+                }
+                latestWeatherData = data.rows;
+                render(data.rows);
+                const issued = data.issued_at;
+                document.getElementById('forecast-status').textContent =
+                    `기상청 ${Number(issued.slice(5, 7))}월 ${Number(issued.slice(8, 10))}일 ${issued.slice(11, 16)} 발표 (한국시간)`;
             } catch (e) {
-                console.log("Using Mock Data (Fetch failed):", e);
-                // Fallback Mock Data for Demo/Local testing without python run
-                latestWeatherData = [
-                    { time: "04:00", temp: -2, sky: "Clear", wind: 2.1, pop: 0, pty: 0 },
-                    { time: "05:00", temp: -3, sky: "Clear", wind: 2.5, pop: 0, pty: 0 },
-                    { time: "06:00", temp: -3, sky: "Cloudy", wind: 3.0, pop: 20, pty: 0 },
-                    { time: "07:00", temp: -2, sky: "Cloudy", wind: 2.8, pop: 0, pty: 0 },
-                    { time: "08:00", temp: 1, sky: "Sunny", wind: 1.5, pop: 0, pty: 0 },
-                ];
-                render(latestWeatherData);
+                if (dateKey === forecastDateKey) showForecastUnavailable('기상청 예보를 불러오지 못했습니다.');
             }
         }
 
-        loadData();
         initViewTabs();
         initServiceForecastToggle();
+        updateDate();
+        loadData();
         loadServiceForecast();
         loadTrainingSchedule();
+        // Check an already-open tab after the target date changes; refresh data otherwise every 5 minutes.
+        let lastForecastCheck = Date.now();
+        setInterval(() => {
+            const dateChanged = updateDate();
+            const now = Date.now();
+            if (dateChanged) renderServiceForecast({ services: [], message: '해당 날짜의 비교 예보 갱신 대기 중입니다.' });
+            if (!dateChanged && now - lastForecastCheck < 300000) return;
+            lastForecastCheck = now;
+            loadData();
+            loadServiceForecast();
+        }, 30000);
     </script>
 </body>
 

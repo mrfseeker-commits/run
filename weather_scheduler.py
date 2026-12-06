@@ -1,7 +1,10 @@
 import json
 import requests
+import math
 import os
-from datetime import datetime, timedelta
+from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -17,79 +20,44 @@ NAVER_COMPARE_REGION_CODE = "07200124"
 
 def get_kst_now():
     """Returns current datetime in KST (UTC+9)."""
-    return datetime.utcnow() + timedelta(hours=9)
+    return datetime.now(ZoneInfo("Asia/Seoul"))
 
 class WeatherFetcher:
     """
     Fetches weather from Korea Open Data Portal (공공데이터포털).
     Uses VilageFcstInfoService_2.0 for much faster response.
     """
-    BASE_URL = "http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst"
+    BASE_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst"
     SERVICE_KEY = os.environ.get("DATA_GO_KR_API_KEY", "")
     
     @staticmethod
-    def get_base_datetime():
-        """
-        Calculate the best base time for short-term forecast.
-        For tomorrow morning (04:00-08:00) data, we need:
-        - Use today's 0200 forecast (provides data up to +70 hours)
-        - If before 02:10 today, use yesterday's 2300 forecast
-        
-        Base times: 0200, 0500, 0800, 1100, 1400, 1700, 2000, 2300
-        """
-        now = get_kst_now()
-        
-        # For GitHub Actions running hourly, we want stable base_time
-        # that always includes 04:00-08:00 for tomorrow
-        # Best option: use 0200 (if available) or 2300 from previous day
-        
-        if now.hour > 2 or (now.hour == 2 and now.minute >= 10):
-            # After 02:10, use today's 0200 forecast
-            base_dt = now.replace(hour=2, minute=0, second=0, microsecond=0)
-        else:
-            # Before 02:10, use yesterday's 2300 forecast
-            yesterday = now - timedelta(days=1)
-            base_dt = yesterday.replace(hour=23, minute=0, second=0, microsecond=0)
-        
-        return base_dt.strftime("%Y%m%d"), base_dt.strftime("%H%M")
-    
-    @staticmethod
-    def fetch_forecast(nx, ny):
-        """
-        Fetch forecast data from public data portal.
-        Returns parsed data for morning hours (04:00 - 08:00).
-        """
-        base_date, base_time = WeatherFetcher.get_base_datetime()
-        
+    def base_candidates(now):
+        # KMA issues every three hours starting at 02:00 KST; allow 10 minutes for delivery.
+        ready = now - timedelta(minutes=10)
+        hours_back = (ready.hour - 2) % 3
+        latest = (ready - timedelta(hours=hours_back)).replace(minute=0, second=0, microsecond=0)
+        return (latest, latest - timedelta(hours=3))
+
+    @classmethod
+    def fetch_forecast(cls, nx, ny, issued):
+        if not cls.SERVICE_KEY:
+            raise ValueError("KMA API key not configured")
         params = {
-            'serviceKey': WeatherFetcher.SERVICE_KEY,
-            'numOfRows': 1000,
-            'pageNo': 1,
-            'dataType': 'JSON',
-            'base_date': base_date,
-            'base_time': base_time,
-            'nx': nx,
-            'ny': ny
+            "serviceKey": cls.SERVICE_KEY, "numOfRows": 1000, "pageNo": 1, "dataType": "JSON",
+            "base_date": issued.strftime("%Y%m%d"), "base_time": issued.strftime("%H%M"),
+            "nx": nx, "ny": ny,
         }
-        
-        try:
-            resp = requests.get(WeatherFetcher.BASE_URL, params=params, timeout=30)
-            resp.raise_for_status()
-            
-            data = resp.json()
-            
-            # Check for API errors
-            header = data.get('response', {}).get('header', {})
-            if header.get('resultCode') != '00':
-                print(f"API Error: {header.get('resultMsg')}")
-                return None
-            
-            items = data.get('response', {}).get('body', {}).get('items', {}).get('item', [])
-            return items
-            
-        except Exception as e:
-            print(f"Fetch error: {e}")
-            return None
+        resp = requests.get(cls.BASE_URL, params=params, timeout=30)
+        if not resp.ok:
+            raise ValueError("KMA HTTP " + str(resp.status_code))
+        response = resp.json().get("response", {})
+        code = response.get("header", {}).get("resultCode")
+        if code != "00":
+            raise ValueError("KMA result " + (code if isinstance(code, str) and code.isdigit() else "unknown"))
+        items = response.get("body", {}).get("items", {}).get("item", [])
+        if not isinstance(items, list) or not items:
+            raise ValueError("KMA response has no forecast items")
+        return items
 
 
 class NaverCompareFetcher:
@@ -234,12 +202,12 @@ def parse_forecast_items(items):
     return forecast_map
 
 
-def get_target_times():
+def get_target_times(now=None):
     """
     Determine target morning hours (04:00 - 08:00).
     If after 7 AM, target tomorrow's morning.
     """
-    now = get_kst_now()
+    now = now or get_kst_now()
     target_date = now
     
     if now.hour >= 7:
@@ -253,104 +221,67 @@ def get_target_times():
     return target_times
 
 
-def main():
-    print("Starting Weather Update (Public Data Portal API)...")
-    try:
-        service_data = NaverCompareFetcher.fetch_hourly_services()
-        with open(SERVICE_OUTPUT_FILE, "w", encoding='utf-8') as f:
-            json.dump(service_data, f, indent=2, ensure_ascii=False)
-        service_count = sum(len(service.get("rows", [])) for service in service_data.get("services", []))
-        print(f"Saved {service_count} service forecast rows to {SERVICE_OUTPUT_FILE}")
-    except Exception as e:
-        print(f"Naver service forecast fetch failed: {e}")
-    
-    # Fetch forecast
-    items = WeatherFetcher.fetch_forecast(GRID_X, GRID_Y)
-    
-    if not items:
-        print("Failed to fetch forecast data!")
-        return
-    
-    print(f"Fetched {len(items)} forecast items")
-    
-    # Parse items
-    forecast_map = parse_forecast_items(items)
-    
-    # Get target morning times
-    target_times = get_target_times()
-    print(f"Target times: {target_times}")
-    
-    # Extract data for target times
-    output_list = []
-    
-    # Category mappings
-    sky_map = {
-        '1': 'Clear',
-        '3': 'Cloudy', 
-        '4': 'Overcast'
-    }
-    
+def extract_required_hours(items, target_times):
+    forecast = parse_forecast_items(items)
+    sky_map = {"1": "Clear", "3": "Cloudy", "4": "Overcast"}
+    out = []
     for target in target_times:
-        fcst_date = target[:8]
-        fcst_time = target[8:]
-        key = f"{fcst_date}{fcst_time}"
-        
-        if key not in forecast_map:
-            print(f"No data for {key}")
+        fields = forecast.get(target, {})
+        # Do not publish dummy temperatures, wind or precipitation.
+        temp, wind = float(fields["TMP"]), float(fields["WSD"])
+        pop, pty = int(fields["POP"]), int(fields["PTY"])
+        sky = sky_map[fields["SKY"]]
+        if not (math.isfinite(temp) and -60 <= temp <= 60 and math.isfinite(wind) and wind >= 0
+                and 0 <= pop <= 100 and 0 <= pty <= 7):
+            raise ValueError("invalid forecast row")
+        out.append({"time": target[8:10] + ":00", "temp": temp, "wind": wind,
+                    "pop": pop, "pty": pty, "sky": sky})
+    return out
+
+
+def save_json(path, data):
+    output = Path(path)
+    staging = output.with_name(output.name + ".tmp")
+    staging.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    staging.replace(output)
+
+
+def main():
+    now = get_kst_now()
+    targets = get_target_times(now)
+    date_key = targets[0][:8]
+    for issued in WeatherFetcher.base_candidates(now):
+        try:
+            items = WeatherFetcher.fetch_forecast(GRID_X, GRID_Y, issued)
+            rows = extract_required_hours(items, targets)
+        except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+            # Request exception strings can contain the full URL, including the key.
+            print(f"KMA attempt {issued.isoformat(timespec='minutes')} failed: {type(exc).__name__}")
             continue
-        
-        data = forecast_map[key]
-        
-        # Parse values
-        try:
-            temp = float(data.get('TMP', -99))
-        except:
-            temp = -99
-            
-        try:
-            wind = float(data.get('WSD', 0))
-        except:
-            wind = 0
-            
-        try:
-            pop = int(data.get('POP', 0))
-        except:
-            pop = 0
-            
-        try:
-            pty = int(data.get('PTY', 0))
-        except:
-            pty = 0
-            
-        sky_code = data.get('SKY', '1')
-        sky = sky_map.get(sky_code, 'Unknown')
-        
-        obj = {
-            "time": f"{fcst_time[:2]}:00",
-            "temp": temp,
-            "sky": sky,
-            "wind": wind,
-            "pop": pop,
-            "pty": pty
-        }
-        
-        output_list.append(obj)
-    
-    # Validate
-    if not output_list:
-        print("No data collected for target times!")
-        return
-    
-    # Save to file
-    with open(OUTPUT_FILE, "w", encoding='utf-8') as f:
-        json.dump(output_list, f, indent=2, ensure_ascii=False)
-    
-    print(f"Saved {len(output_list)} items to {OUTPUT_FILE}")
-    
-    # Print summary
-    for item in output_list:
-        print(f"  {item['time']}: {item['temp']}°C, {item['sky']}, 강수확률 {item['pop']}%")
+        save_json(OUTPUT_FILE, {
+            "target_date": date_key,
+            "issued_at": issued.isoformat(timespec="minutes"),
+            "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "rows": rows,
+        })
+        print(f"Saved {len(rows)} KMA hours for {date_key} (issued {issued.isoformat(timespec='minutes')})")
+        break
+    else:
+        print("KMA: both forecast attempts failed; previous file left unchanged.")
+        return 1
+
+    try:
+        service_data = NaverCompareFetcher.fetch_hourly_services(target_date=date_key)
+        service_count = sum(len(service.get("rows", [])) for service in service_data.get("services", []))
+        if not service_count:
+            raise ValueError("comparison has no rows for target date")
+        save_json(SERVICE_OUTPUT_FILE, service_data)
+        print(f"Saved {service_count} comparison hours for {date_key}")
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+        # This source is optional; a failure must not block publishing valid KMA data.
+        print(f"Comparison unavailable ({type(exc).__name__}); previous file left unchanged.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
