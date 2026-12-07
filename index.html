@@ -1402,6 +1402,15 @@
                 scene === 'humidity' ? '04:00–08:00 중 기상청 예보 상대습도 90% 이상 · 물웅덩이는 연출입니다' : '';
         }
 
+        function forecastForDate(payload, dateKey) {
+            if (!dateKey) return null;
+            const key = dateKey.replace(/-/g, '');
+            const snapshot = payload?.forecasts?.[key];
+            if (snapshot?.target_date === key) return snapshot;
+            // Supports the single-date files already deployed before the first new run.
+            return payload?.target_date === key ? payload : null;
+        }
+
         function validateForecast(data, dateKey) {
             if (data?.target_date !== dateKey.replace(/-/g, '')) return 'pending';
             if (!Array.isArray(data.rows) || data.rows.length !== forecastHours.length ||
@@ -1547,10 +1556,9 @@
             try {
                 const response = await fetch('service_weather_data.json?v=' + Date.now());
                 if (!response.ok) throw new Error('Service forecast not found');
-                const data = await response.json();
+                const data = forecastForDate(await response.json(), dateKey);
                 if (dateKey !== forecastDateKey) return;
-                renderServiceForecast(data?.target_date === dateKey.replace(/-/g, '')
-                    ? data : { services: [], message: '해당 날짜의 비교 예보 갱신 대기 중입니다.' });
+                renderServiceForecast(data ?? { services: [], message: '해당 날짜의 비교 예보 갱신 대기 중입니다.' });
             } catch (error) {
                 if (dateKey === forecastDateKey) {
                     renderServiceForecast({ services: [], message: '비교 예보를 불러오지 못했습니다.' });
@@ -2038,7 +2046,7 @@
             try {
                 const response = await fetch('weather_data.json?v=' + Date.now());
                 if (!response.ok) throw new Error('Forecast file not found');
-                const data = await response.json();
+                const data = forecastForDate(await response.json(), dateKey);
                 if (dateKey !== forecastDateKey) return;
                 const status = validateForecast(data, dateKey);
                 if (status !== 'ready') {

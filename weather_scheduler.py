@@ -77,16 +77,23 @@ class NaverCompareFetcher:
     @classmethod
     def fetch_hourly_services(cls, region_code=NAVER_COMPARE_REGION_CODE, start_hour=4, end_hour=8, target_date=None):
         target_date = target_date or get_target_times()[0][:8]
+        return cls.fetch_hourly_dates([target_date], region_code, start_hour, end_hour)[target_date]
+
+    @classmethod
+    def fetch_hourly_dates(cls, date_keys, region_code=NAVER_COMPARE_REGION_CODE, start_hour=4, end_hour=8):
         url = cls.BASE_URL.format(region_code=region_code)
-        headers = {"User-Agent": "Mozilla/5.0"}
-        resp = requests.get(url, headers=headers, timeout=30)
-        resp.raise_for_status()
-        resp.encoding = "utf-8"
-        return cls.parse_hourly_services(resp.text, start_hour=start_hour, end_hour=end_hour, target_date=target_date)
+        response = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+        response.raise_for_status()
+        response.encoding = "utf-8"
+        payload = cls.extract_block_api_result(response.text)
+        return {key: cls.parse_hourly_payload(payload, start_hour, end_hour, key) for key in date_keys}
 
     @classmethod
     def parse_hourly_services(cls, html, start_hour=4, end_hour=8, target_date=None):
-        block_api_result = cls.extract_block_api_result(html)
+        return cls.parse_hourly_payload(cls.extract_block_api_result(html), start_hour, end_hour, target_date)
+
+    @classmethod
+    def parse_hourly_payload(cls, block_api_result, start_hour, end_hour, target_date):
         choice_result = block_api_result.get("results", {}).get("choiceResult", {})
         hourly_map = choice_result.get("compareHourlyFcast~~1", {}).get("domesticHourlyListMap", {})
         services = []
@@ -203,22 +210,14 @@ def parse_forecast_items(items):
 
 
 def get_target_times(now=None):
-    """
-    Determine target morning hours (04:00 - 08:00).
-    If after 7 AM, target tomorrow's morning.
-    """
+    """Existing default day for callers that want just the active view."""
     now = now or get_kst_now()
-    target_date = now
-    
-    if now.hour >= 7:
-        target_date = now + timedelta(days=1)
-    
-    target_times = []
-    for h in range(4, 9):  # 04, 05, 06, 07, 08
-        t = target_date.replace(hour=h, minute=0, second=0, microsecond=0)
-        target_times.append(t.strftime("%Y%m%d%H00"))
-    
-    return target_times
+    target = now.date() + timedelta(days=int(now.hour >= 7))
+    return morning_times(target.strftime("%Y%m%d"))
+
+
+def morning_times(key):
+    return [f"{key}{hour:02d}00" for hour in range(4, 9)]
 
 
 def extract_required_hours(items, target_times):
@@ -254,37 +253,96 @@ def save_json(path, data):
     staging.replace(output)
 
 
+def read_saved_dates(path, keys, value_field):
+    """Read only matching forecast dates, including the legacy single-date file."""
+    try:
+        prior = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(prior, dict):
+        return {}
+    entries = prior.get("forecasts")
+    if not isinstance(entries, dict):
+        entries = {prior.get("target_date", ""): prior}
+    return {
+        key: {name: value for name, value in entries[key].items() if name != "forecasts"}
+        for key in keys
+        if isinstance(entries.get(key), dict)
+        and entries[key].get("target_date") == key
+        and isinstance(entries[key].get(value_field), list)
+        and entries[key][value_field]
+    }
+
+
+def save_date_bundle(path, entries, preferred):
+    """Keep old readers working while new readers select an exact date."""
+    latest = entries[preferred] if preferred in entries else entries[max(entries)]
+    save_json(path, {**latest, "forecasts": entries})
+
+
+def merge_service_day(old, new):
+    # A provider may omit hours that have just passed. Keep that provider's
+    # fuller same-date snapshot instead of mixing data from different days.
+    merged = {service["provider_code"]: service for service in old.get("services", [])}
+    for service in new["services"]:
+        code = service["provider_code"]
+        if len(service["rows"]) >= len(merged.get(code, {}).get("rows", [])):
+            merged[code] = service
+    order = NaverCompareFetcher.PROVIDER_ORDER
+    return {**new, "services": sorted(merged.values(), key=lambda service: order.get(service["provider_code"], 99))}
+
+
 def main():
     now = get_kst_now()
-    targets = get_target_times(now)
-    date_key = targets[0][:8]
+    keys = [(now.date() + timedelta(days=offset)).strftime("%Y%m%d") for offset in (0, 1)]
+    preferred = keys[int(now.hour >= 7)]
+    forecasts = read_saved_dates(OUTPUT_FILE, keys, "rows")
+    remaining = set(keys)
+    refreshed = set()
     for issued in WeatherFetcher.base_candidates(now):
         try:
             items = WeatherFetcher.fetch_forecast(GRID_X, GRID_Y, issued)
-            rows = extract_required_hours(items, targets)
         except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
             # Request exception strings can contain the full URL, including the key.
             print(f"KMA attempt {issued.isoformat(timespec='minutes')} failed: {type(exc).__name__}")
             continue
-        save_json(OUTPUT_FILE, {
-            "target_date": date_key,
-            "issued_at": issued.isoformat(timespec="minutes"),
-            "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "rows": rows,
-        })
-        print(f"Saved {len(rows)} KMA hours for {date_key} (issued {issued.isoformat(timespec='minutes')})")
-        break
-    else:
-        print("KMA: both forecast attempts failed; previous file left unchanged.")
+        for key in keys:
+            if key not in remaining:
+                continue
+            try:
+                rows = extract_required_hours(items, morning_times(key))
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
+                print(f"KMA {key} incomplete for {issued.isoformat(timespec='minutes')}: {type(exc).__name__}")
+                continue
+            remaining.remove(key)
+            issued_at = issued.isoformat(timespec="minutes")
+            if issued_at >= forecasts.get(key, {}).get("issued_at", ""):
+                forecasts[key] = {
+                    "target_date": key, "issued_at": issued_at,
+                    "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "rows": rows,
+                }
+                refreshed.add(key)
+        if not remaining:
+            break
+    if not refreshed:
+        print("KMA: no fresh complete forecast for either date; previous files left unchanged.")
         return 1
+    save_date_bundle(OUTPUT_FILE, forecasts, preferred)
+    print(f"KMA saved forecast dates: {', '.join(sorted(forecasts))}; refreshed: {', '.join(sorted(refreshed))}")
+    if len(forecasts) < len(keys):
+        print(f"::warning::KMA complete forecast not available for {', '.join(key for key in keys if key not in forecasts)}")
 
     try:
-        service_data = NaverCompareFetcher.fetch_hourly_services(target_date=date_key)
-        service_count = sum(len(service.get("rows", [])) for service in service_data.get("services", []))
-        if not service_count:
-            raise ValueError("comparison has no rows for target date")
-        save_json(SERVICE_OUTPUT_FILE, service_data)
-        print(f"Saved {service_count} comparison hours for {date_key}")
+        comparisons = read_saved_dates(SERVICE_OUTPUT_FILE, keys, "services")
+        fresh_comparisons = NaverCompareFetcher.fetch_hourly_dates(keys)
+        if not any(data["services"] for data in fresh_comparisons.values()):
+            raise ValueError("comparison has no rows for either date")
+        for key, data in fresh_comparisons.items():
+            if data["services"]:
+                comparisons[key] = merge_service_day(comparisons.get(key, {}), data)
+        save_date_bundle(SERVICE_OUTPUT_FILE, comparisons, preferred)
+        print(f"Comparison saved forecast dates: {', '.join(sorted(comparisons))}")
     except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
         # This source is optional; a failure must not block publishing valid KMA data.
         print(f"Comparison unavailable ({type(exc).__name__}); previous file left unchanged.")

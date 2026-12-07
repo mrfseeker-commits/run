@@ -2,8 +2,8 @@ name: Weather Update Service
 
 on:
   schedule:
-    # Runs at 2 minutes past every hour
-    - cron: '2 * * * *'
+    # Avoid the top-of-hour queue and allow KMA's 10-minute delivery buffer.
+    - cron: '17 * * * *'
   workflow_dispatch: # Button to run manually
 
 jobs:
