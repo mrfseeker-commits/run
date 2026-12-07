@@ -1,36 +1,36 @@
 {
   "target_date": "20261208",
-  "issued_at": "2026-12-07T08:00+09:00",
-  "updated_at": "2026-12-07T01:43:00+00:00",
+  "issued_at": "2026-12-07T17:00+09:00",
+  "updated_at": "2026-12-07T10:57:56+00:00",
   "rows": [
     {
       "time": "04:00",
-      "temp": 13.0,
-      "wind": 2.0,
-      "pop": 60,
-      "pty": 1,
+      "temp": 12.0,
+      "wind": 2.1,
+      "pop": 30,
+      "pty": 0,
       "sky": "Overcast"
     },
     {
       "time": "05:00",
-      "temp": 12.0,
-      "wind": 2.4,
+      "temp": 11.0,
+      "wind": 1.6,
       "pop": 60,
       "pty": 1,
       "sky": "Overcast"
     },
     {
       "time": "06:00",
-      "temp": 12.0,
-      "wind": 2.0,
-      "pop": 60,
-      "pty": 1,
+      "temp": 11.0,
+      "wind": 1.6,
+      "pop": 30,
+      "pty": 0,
       "sky": "Overcast"
     },
     {
       "time": "07:00",
       "temp": 11.0,
-      "wind": 1.9,
+      "wind": 1.8,
       "pop": 60,
       "pty": 1,
       "sky": "Overcast"
@@ -38,7 +38,7 @@
     {
       "time": "08:00",
       "temp": 11.0,
-      "wind": 2.2,
+      "wind": 1.8,
       "pop": 60,
       "pty": 1,
       "sky": "Overcast"
