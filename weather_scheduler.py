@@ -234,8 +234,16 @@ def extract_required_hours(items, target_times):
         if not (math.isfinite(temp) and -60 <= temp <= 60 and math.isfinite(wind) and wind >= 0
                 and 0 <= pop <= 100 and 0 <= pty <= 7):
             raise ValueError("invalid forecast row")
-        out.append({"time": target[8:10] + ":00", "temp": temp, "wind": wind,
-                    "pop": pop, "pty": pty, "sky": sky})
+        row = {"time": target[8:10] + ":00", "temp": temp, "wind": wind,
+               "pop": pop, "pty": pty, "sky": sky}
+        # Optional: missing humidity must not invalidate the established forecast.
+        try:
+            humidity = float(fields.get("REH", ""))
+            if math.isfinite(humidity) and 0 <= humidity <= 100:
+                row["humidity"] = humidity
+        except (TypeError, ValueError):
+            pass
+        out.append(row)
     return out
 
 
