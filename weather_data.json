@@ -1,12 +1,12 @@
 {
   "target_date": "20261209",
-  "issued_at": "2026-12-08T05:00+09:00",
-  "updated_at": "2026-12-07T22:59:04+00:00",
+  "issued_at": "2026-12-08T17:00+09:00",
+  "updated_at": "2026-12-08T08:12:33+00:00",
   "rows": [
     {
       "time": "04:00",
       "temp": 8.0,
-      "wind": 2.8,
+      "wind": 2.3,
       "pop": 60,
       "pty": 1,
       "sky": "Overcast",
@@ -15,7 +15,7 @@
     {
       "time": "05:00",
       "temp": 8.0,
-      "wind": 2.6,
+      "wind": 2.8,
       "pop": 60,
       "pty": 1,
       "sky": "Overcast",
@@ -24,7 +24,7 @@
     {
       "time": "06:00",
       "temp": 7.0,
-      "wind": 3.3,
+      "wind": 3.0,
       "pop": 60,
       "pty": 1,
       "sky": "Overcast",
@@ -42,7 +42,7 @@
     {
       "time": "08:00",
       "temp": 7.0,
-      "wind": 3.5,
+      "wind": 3.3,
       "pop": 60,
       "pty": 1,
       "sky": "Overcast",
@@ -104,13 +104,13 @@
     },
     "20261209": {
       "target_date": "20261209",
-      "issued_at": "2026-12-08T05:00+09:00",
-      "updated_at": "2026-12-07T22:59:04+00:00",
+      "issued_at": "2026-12-08T17:00+09:00",
+      "updated_at": "2026-12-08T08:12:33+00:00",
       "rows": [
         {
           "time": "04:00",
           "temp": 8.0,
-          "wind": 2.8,
+          "wind": 2.3,
           "pop": 60,
           "pty": 1,
           "sky": "Overcast",
@@ -119,7 +119,7 @@
         {
           "time": "05:00",
           "temp": 8.0,
-          "wind": 2.6,
+          "wind": 2.8,
           "pop": 60,
           "pty": 1,
           "sky": "Overcast",
@@ -128,7 +128,7 @@
         {
           "time": "06:00",
           "temp": 7.0,
-          "wind": 3.3,
+          "wind": 3.0,
           "pop": 60,
           "pty": 1,
           "sky": "Overcast",
@@ -146,7 +146,7 @@
         {
           "time": "08:00",
           "temp": 7.0,
-          "wind": 3.5,
+          "wind": 3.3,
           "pop": 60,
           "pty": 1,
           "sky": "Overcast",
