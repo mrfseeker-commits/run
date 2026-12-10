@@ -952,6 +952,20 @@
             word-break: keep-all;
         }
 
+        .advice-date {
+            margin: -4px 0 14px;
+            color: var(--text-sub);
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .gear-group-heading {
+            margin: 16px 0 8px;
+            font-size: 14px;
+            font-weight: 800;
+            text-align: left;
+        }
+
         /* Gear Grid */
         .gear-grid {
             display: grid;
@@ -1280,11 +1294,15 @@
             <!-- Recommendation -->
             <div id="attire" class="attire-card hidden">
                 <h2 class="rec-header">Running Advice</h2>
+                <p id="advice-date" class="advice-date"></p>
                 <div id="rec-text" class="rec-main" aria-live="polite">
                     <!-- Dynamic Text -->
                 </div>
-                <div id="gear-list" class="gear-grid">
-                    <!-- Icons -->
+                <div id="gear-base-heading" class="gear-group-heading">기본 복장</div>
+                <div id="gear-list" class="gear-grid"></div>
+                <div id="gear-extra" class="hidden">
+                    <div class="gear-group-heading">필요할 때 추가</div>
+                    <div id="gear-extra-list" class="gear-grid"></div>
                 </div>
             </div>
         </div>
@@ -1797,6 +1815,122 @@
             return "assets/gear/tops.webp";
         }
 
+        function runningAdvice(rows, context) {
+            const clock = row => {
+                const [hour, minute] = row.time.split(':').map(Number);
+                return hour * 60 + minute;
+            };
+            const active = rows.filter(row => clock(row) >= RUN_START_MINUTES && clock(row) <= RUN_END_MINUTES);
+            if (!active.length) return { base: [], extra: [], alerts: [], indoor: false };
+            const earlier = rows.filter(row => clock(row) < RUN_START_MINUTES);
+            const low = Math.min(...active.map(row => row.temp));
+            const high = Math.max(...active.map(row => row.temp));
+            const wind = Math.max(...active.map(row => row.wind));
+            const odds = active.map(row => row.pop);
+            const wet = row => [1, 2, 3, 4, 5, 6, 7].includes(row.pty);
+            const wintry = row => [2, 3, 6, 7].includes(row.pty);
+            const rain = active.some(row => [1, 4, 5].includes(row.pty));
+            const frozenPrecip = active.some(wintry);
+            const precip = rain || frozenPrecip;
+            const maybePrecip = !precip && Math.max(...odds) >= 30;
+            const earlierWet = earlier.some(wet);
+            const possibleIce = (precip || earlierWet) && [...earlier, ...active].some(row => row.temp <= 1);
+            const humidHeat = active.some(row => row.temp >= 27 && Number.isFinite(row.humidity) && row.humidity >= 75);
+            const heat = high >= 30 || humidHeat;
+            const coldWet = active.some(row => wet(row) && row.temp < 10);
+            const indoor = low <= -20 || high >= 35 || wind >= 10 ||
+                active.some(row => wet(row) && row.temp < 10 && row.wind >= 5);
+            const alerts = [];
+            const base = [];
+            const extra = [];
+            const add = (list, name, asset = name) => list.push({ name, asset });
+            const oddsText = Math.min(...odds) === Math.max(...odds) ? Math.max(...odds) + '%' :
+                Math.min(...odds) + '~' + Math.max(...odds) + '%';
+
+            if (indoor) {
+                if (low <= -20) alerts.push('매우 추운 예보입니다. 실내 운동을 우선하세요.');
+                if (high >= 35) alerts.push('폭염이 예상됩니다. 실내 운동을 우선하세요.');
+                if (wind >= 10 || active.some(row => wet(row) && row.temp < 10 && row.wind >= 5)) {
+                    alerts.push('강풍 또는 차가운 비바람이 예상됩니다. 실내 운동을 우선하세요.');
+                }
+            }
+            if (possibleIce || frozenPrecip) {
+                alerts.push('젖거나 얼어 있는 구간이 있을 수 있어요. 트랙 상태를 먼저 확인하고, 미끄러우면 실내로 바꾸세요.');
+            } else if (earlierWet && !precip) {
+                alerts.push('훈련 전 강수 예보가 있어요. 트랙이 아직 젖었는지 확인하세요.');
+            }
+            if (heat && !indoor) alerts.push('덥거나 습한 조건입니다. 물을 준비하고 강도를 낮추세요.');
+            if (frozenPrecip) alerts.push(rain ? '비와 눈·진눈깨비가 예보돼요.' : '눈·진눈깨비가 예보돼요.');
+            else if (rain) alerts.push(coldWet ? '찬비 예보가 있어요. 젖은 채 오래 뛰지 말고, 비가 거세지면 실내로 바꾸세요.' : '비 예보가 있어요.');
+            else if (maybePrecip && !indoor) alerts.push('강수확률 ' + oddsText + ' · 비·눈 표시는 없어 방수 재킷은 선택이에요.');
+            if (!indoor && wind >= 5) alerts.push('훈련 시간에 바람이 강해질 수 있어요.');
+            if (indoor) return { base: [], extra: [], alerts, indoor };
+            if (!alerts.length) alerts.push('훈련 시간대 예보에 맞춘 기본 복장입니다.');
+
+            if (low <= 0) {
+                add(base, '보온 긴팔 베이스 레이어', '얇은 기모 안감의 베이스 레이어');
+                add(base, '기모 러닝 타이츠', '기모 타이츠');
+            } else if (low <= 7) {
+                add(base, '얇은 긴팔');
+                add(base, '얇은 러닝 타이츠', '얇은 풀렝스 타이츠');
+            } else {
+                if (low <= 12) add(base, '얇은 긴팔');
+                else add(base, '통기성 러닝 반팔', '테크니컬 반팔 셔츠');
+                add(base, '러닝 쇼츠', '5인치 러닝 쇼츠');
+            }
+            if (low <= 7) {
+                if (precip) add(base, low <= 0 ? '보온·방수 장갑' : '방수 러닝 장갑', '완전 방수 소재의 장갑');
+                else if (low <= -5 || wind >= 5) add(base, '방풍 장갑');
+                else add(base, '얇은 라이너 장갑');
+            }
+            if (low <= 3) add(base, '밀착형 얇은 러닝 귀마개', 'ear-warmer-band');
+
+            if (precip) add(extra, wind >= 5 ? '경량 방풍·방수 재킷' : '경량 방수 재킷', '고어텍스 방수/투습 재킷');
+            else if (maybePrecip) add(extra, '접이식 방풍·방수 재킷', '고어텍스 방수/투습 재킷');
+            else if (wind >= 5 || low <= 0) add(extra, '경량 바람막이', '발수 코팅(DWR) 초경량 바람막이');
+
+            if (precip || earlierWet) add(extra, '접지 좋은 러닝화', '트레일 러닝화');
+            else if (heat) add(extra, '통기성 러닝 캡', '벤틸레이션 러닝 캡');
+            else if (low <= -10) add(extra, '넥워머', '넥 워머');
+            else if (!maybePrecip && context.sunrise !== null && active.some(row =>
+                clock(row) >= context.sunrise && row.sky === 'Clear' && !wet(row))) {
+                add(extra, '스포츠 선글라스', '고글형 스포츠 선글라스');
+            }
+            return { base, extra, alerts, indoor };
+        }
+
+        // Low-profile fabric band with dipped sides for ear coverage; not over-ear muffs.
+        function earWarmerGraphic() {
+            return '<svg class="gear-photo" viewBox="0 0 180 92" aria-hidden="true" focusable="false">' +
+                '<rect width="180" height="92" fill="#e7dfd1"/>' +
+                '<ellipse cx="90" cy="67" rx="68" ry="7" fill="#b9ac9b" opacity=".35"/>' +
+                '<path d="M25 46c0-14 26-22 65-22s65 8 65 22v8c-27-8-103-8-130 0z" fill="#383f45"/>' +
+                '<ellipse cx="90" cy="39" rx="51" ry="9" fill="#ae9f8e"/>' +
+                '<path d="M25 46c18 6 39 9 65 9s47-3 65-9v10c-1 7-10 14-25 16-9 1-13-7-27-6H77c-14-1-18 7-27 6-15-2-24-9-25-16z" fill="#20262a"/>' +
+                '<path d="M30 52c16 6 36 8 60 8s44-2 60-8" fill="none" stroke="#596168" stroke-width="1.3" stroke-dasharray="2 2"/>' +
+                '</svg>';
+        }
+
+        function renderAdvice(rows) {
+            const advice = runningAdvice(rows, { sunrise: sunriseMinutes });
+            const dateParts = forecastDateKey.split('-').map(Number);
+            document.getElementById('advice-date').textContent =
+                dateParts[1] + '월 ' + dateParts[2] + '일 05:30~07:00 기준';
+            document.getElementById('rec-text').textContent = advice.alerts.join(' ');
+            const card = document.getElementById('attire');
+            card.classList.toggle('warning', advice.indoor);
+            document.getElementById('gear-base-heading').classList.toggle('hidden', advice.base.length === 0);
+            document.getElementById('gear-extra').classList.toggle('hidden', advice.extra.length === 0);
+            const cards = list => list.map(item => {
+                const image = item.asset === 'ear-warmer-band' ? earWarmerGraphic() :
+                    '<img class="gear-photo" src="' + getGearImage(item.asset) + '" alt="" loading="lazy">';
+                return '<div class="gear-item">' + image +
+                    '<div class="gear-info"><div class="gear-name">' + item.name + '</div></div></div>';
+            }).join('');
+            document.getElementById('gear-list').innerHTML = cards(advice.base);
+            document.getElementById('gear-extra-list').innerHTML = cards(advice.extra);
+        }
+
         function render(data) {
             const container = document.getElementById('timeline');
             container.innerHTML = `
@@ -1805,17 +1939,6 @@
                     기상청
                 </span>
             `;
-
-            let minTemp = 100;
-            let maxTemp = -100;
-            let maxWind = 0;
-            let isRain = false;
-            let isIce = false;
-            let hasPop = false;
-            let hasRainForecast = false;
-            let hasSnowForecast = false;
-            let hasSleetForecast = false;
-            let hasClearRunningWeather = false;
 
             data.forEach((d, idx) => {
                 const el = document.createElement('div');
@@ -1830,196 +1953,9 @@
                 `;
                 container.appendChild(el);
 
-                if (d.temp < minTemp) minTemp = d.temp;
-                if (d.temp > maxTemp) maxTemp = d.temp;
-                if (d.wind > maxWind) maxWind = d.wind;
-                if (d.pty > 0) isRain = true;
-                if ([1, 2, 5, 6].includes(d.pty) && d.temp < 0) isIce = true;
-                if (d.pop >= 30) hasPop = true;
-
-                if (d.pty === 1 || d.pty === 5) {
-                    hasRainForecast = true;
-                } else if (d.pty === 3 || d.pty === 7) {
-                    hasSnowForecast = true;
-                } else if (d.pty === 2 || d.pty === 6) {
-                    if (d.temp >= 2) {
-                        hasRainForecast = true;
-                    } else if (d.temp <= 0) {
-                        hasSnowForecast = true;
-                    } else {
-                        hasSleetForecast = true;
-                    }
-                }
-
-                const [hour, minute = 0] = d.time.split(':').map(Number);
-                const forecastMinutes = hour * 60 + minute;
-                if (forecastMinutes >= RUN_START_MINUTES && forecastMinutes <= RUN_END_MINUTES &&
-                    d.pty === 0 && (d.sky === "Sunny" || d.sky === "Clear")) {
-                    hasClearRunningWeather = true;
-                }
             });
 
-            const needsGoggles = sunriseMinutes !== null &&
-                sunriseMinutes <= GOGGLE_SUNRISE_CUTOFF &&
-                hasClearRunningWeather && !isRain;
-            const precipitationLabel = hasSnowForecast && !hasRainForecast
-                ? "눈"
-                : hasRainForecast && !hasSnowForecast
-                    ? "비"
-                    : hasSleetForecast || (hasSnowForecast && hasRainForecast)
-                        ? "진눈깨비"
-                        : minTemp <= 0
-                            ? "눈"
-                            : minTemp >= 2
-                                ? "비"
-                                : "강수";
-
-            // Logic
-            const recText = document.getElementById('rec-text');
-            const gearList = document.getElementById('gear-list');
-            const card = document.getElementById('attire');
-
-            let gears = [];
-            let mainMsg = "";
-            let indoorRec = false;
-
-            if (minTemp <= -20) {
-                mainMsg = "영하 20도 이하의 극한의 한파입니다. 동상 위험이 매우 높습니다.<br><span aria-hidden=\"true\">🚨</span> 실내 트레드밀 훈련을 강력히 권장합니다.";
-                indoorRec = true;
-            } else if (maxTemp >= 35) {
-                mainMsg = "35도 이상의 폭염입니다. 열사병 등 온열 질환 위험이 매우 높습니다!<br><span aria-hidden=\"true\">🚨</span> 실내 훈련으로 대체할 것을 강력히 권장합니다.";
-                indoorRec = true;
-            } else if (isIce) {
-                mainMsg = "노면 결빙(블랙아이스)으로 인한 낙상 위험이 높습니다.<br><span aria-hidden=\"true\">🚨</span> 실내 트레드밀 훈련을 권장합니다.";
-                indoorRec = true;
-            } else if (maxWind >= 10) {
-                mainMsg = "초속 10m 이상의 강풍이 불고 있습니다. 체온 유지와 호흡이 어렵습니다.<br><span aria-hidden=\"true\">🚨</span> 안전을 위해 실내 운동을 권장합니다.";
-                indoorRec = true;
-            } else if (isRain && maxTemp < 10) {
-                mainMsg = `저온 ${precipitationLabel} 예보입니다. 저체온증 위험이 있습니다.<br>안전에 유의하여 실내 운동을 권장합니다.`;
-                indoorRec = true;
-            }
-
-            if (indoorRec) {
-                card.classList.add('warning');
-                gears.push({ icon: "🏃", name: "트레드밀/실내 트랙", desc: "실내 환경에서 안전하게 훈련하세요." });
-                gears.push({ icon: "🏠", name: "실내 보강 운동", desc: "코어 근육 및 하체 보강 운동으로 대체하세요." });
-                if (minTemp <= 0) gears.push({ icon: "🧣", name: "외출 시 헤비 구스다운", desc: "운동 전후 체온 손실을 방지하기 위한 강력한 보온이 필요합니다." });
-            } else {
-                card.classList.remove('warning');
-
-                // Wind logic
-                if (maxWind >= 5 && maxWind < 10) {
-                    mainMsg += "바람이 다소 강해 체감온도가 급격히 떨어질 수 있습니다.<br>";
-                    gears.push({ icon: "🧥", name: "고기능성 방풍/투습 윈드브레이커", desc: "바람을 차단하여 체온 손실을 방지하고 내부 습기를 배출합니다." });
-                } else if (hasPop || isRain) {
-                    const isWarmRain = precipitationLabel === "비" && minTemp >= 15;
-                    mainMsg += isWarmRain
-                        ? `${precipitationLabel} 예보가 있습니다. 젖은 노면과 시야, 피부 쓸림에 대비하세요.<br>`
-                        : `${precipitationLabel} 예보가 있습니다. 체온 저하를 막을 대비가 필요합니다.<br>`;
-                    gears.push({ icon: "🧥", name: "고어텍스 쉘/초경량 방수 재킷", desc: isWarmRain ? "비를 막되 내부 열이 차지 않도록 통기성을 우선하세요." : `${precipitationLabel} 상황에서 체온을 유지하도록 돕습니다.` });
-                    gears.push({ icon: "🧢", name: "발수 러닝 캡", desc: isWarmRain ? "빗물이 눈으로 흘러드는 것을 줄여 시야를 확보합니다." : `${precipitationLabel} 예보 시 시야를 확보하고 머리의 체온 저하를 막아줍니다.` });
-                    if (hasSnowForecast || minTemp <= 2) {
-                        gears.push({ icon: "👟", name: "고어텍스 방수 러닝화", desc: "젖은 노면과 차가운 물기를 막아 발의 체온 저하를 줄입니다." });
-                        gears.push({ icon: "🧤", name: "완전 방수 소재의 장갑", desc: "눈이나 차가운 비가 손에 스며드는 것을 막습니다." });
-                    } else if (hasRainForecast) {
-                        gears.push({ icon: "👟", name: "레이싱화", desc: "비가 약한 영상 기온이면 접지력 좋은 평소 러닝화를 우선합니다." });
-                        gears.push({ icon: "🧴", name: "바디 글라이드(Body Glide)", desc: "젖은 옷과 피부 마찰로 생기는 쓸림을 줄입니다." });
-                    }
-                }
-
-                // Temp logic
-                if (minTemp <= -15) {
-                    if (mainMsg === "") mainMsg = "영하 15도 이하의 맹추위입니다.<br>3-Layer 시스템(베이스-미들-아우터) 적용과 피부 노출 차단이 필수적입니다.";
-                    gears.push({ icon: "👕", name: "헤비 기모 베이스 레이어", desc: "체온을 유지하고 땀을 흡수해 보온과 투습을 극대화합니다." });
-                    gears.push({ icon: "🧥", name: "혹한기용 두꺼운 고어텍스 방풍 재킷", desc: "극저온 새벽 바람을 막고 코어 체온을 보호합니다." });
-                    gears.push({ icon: "👖", name: "방풍 패널 부착 러닝 롱 타이츠", desc: "차가운 바람을 막아주고 근육의 체온을 최적으로 유지합니다." });
-                    gears.push({ icon: "🧤", name: "스키 장갑 수준의 극강 보온 장갑", desc: "손끝 동상을 방지하는 최상급 보온 장갑입니다." });
-                    gears.push({ icon: "🧣", name: "발라클라바(Balaclava)", desc: "찬 공기로부터 호흡기와 안면을 보호합니다." });
-                    gears.push({ icon: "🧢", name: "보온 비니", desc: "열 손실이 가장 많은 머리와 귀를 따뜻하게 덮어줍니다." });
-                } else if (minTemp <= -10) {
-                    if (mainMsg === "") mainMsg = "영하 10도 이하의 강추위입니다.<br>보온성과 땀 배출(투습)의 밸런스를 고려한 레이어링이 요구됩니다.";
-                    gears.push({ icon: "👕", name: "얇은 기모 안감의 베이스 레이어", desc: "피부와 맞닿아 체온을 보호하고 땀을 빠르게 배출합니다." });
-                    gears.push({ icon: "🧥", name: "경량 러닝 패딩 조끼", desc: "코어 체온을 확실히 잡아주며 팔의 움직임이 자유롭습니다." });
-                    gears.push({ icon: "👖", name: "내측 기모 처리 보온 러닝 타이츠", desc: "강력한 기모 안감으로 하체 열 손실을 차단합니다." });
-                    gears.push({ icon: "🧤", name: "방풍 장갑", desc: "보온성을 유지하며 스마트기기 조작이 가능합니다." });
-                    gears.push({ icon: "🧣", name: "다목적 버프(Buff)", desc: "목의 체온을 보호하고 필요 시 안면을 덮어줍니다." });
-                } else if (minTemp <= -5) {
-                    if (mainMsg === "") mainMsg = "영하권의 추운 날씨입니다.<br>러닝 역동성을 해치지 않는 슬림핏 레이어링 시스템을 추천합니다.";
-                    gears.push({ icon: "👕", name: "발열 기능(Thermal) 베이스 레이어", desc: "적당한 두께감으로 흡습속건 및 보온 기능이 탁월합니다." });
-                    gears.push({ icon: "🧥", name: "초경량 러닝 패딩/방풍 재킷", desc: "기온 변화에 따라 쉽게 입고 벗을 수 있는 체온 조절용 아우터입니다." });
-                    gears.push({ icon: "👖", name: "방풍 패널 부착 러닝 롱 타이츠", desc: "답답하지 않으면서도 찬 바람을 막아주는 슬림핏 타이츠입니다." });
-                    gears.push({ icon: "🧤", name: "얇은 방한 장갑", desc: "가벼운 보온을 제공해 손의 불편함을 최소화합니다." });
-                } else if (minTemp <= 0) {
-                    if (mainMsg === "") mainMsg = "쌀쌀한 초겨울 날씨입니다.<br>초기 보온과 런업 후 체온 유지를 위한 복장이 적합합니다.";
-                    gears.push({ icon: "👕", name: "얇은 긴팔 베이스 레이어", desc: "런업 전 체온을 보호하고 땀 배출을 돕습니다." });
-                    gears.push({ icon: "🎽", name: "초경량 베스트(조끼)", desc: "가벼우면서도 코어 온도를 완벽하게 유지해줍니다." });
-                    gears.push({ icon: "👖", name: "7부 팬츠", desc: "활동성이 뛰어나며 가벼운 보온 효과를 제공합니다." });
-                    gears.push({ icon: "🧤", name: "얇은 라이너 장갑", desc: "통기성이 뛰어나 답답함 없이 손을 보호합니다." });
-                } else if (minTemp <= 5) {
-                    if (mainMsg === "") mainMsg = "선선한 늦가을/초봄 날씨입니다.<br>가벼운 긴팔이나 반팔에 암슬리브를 매치해 유연하게 체온을 조절하세요.";
-                    gears.push({ icon: "👕", name: "얇은 긴팔", desc: "쾌적한 착용감으로 땀을 빠르게 건조시킵니다." });
-                    gears.push({ icon: "🩳", name: "2-in-1 라이너 부착 경량 쇼츠", desc: "근육을 가볍게 잡아주며 자유로운 움직임을 지원합니다." });
-                    gears.push({ icon: "💪", name: "암 슬리브(Arm Sleeves)", desc: "기온 변화에 따라 간편하게 착탈하며 체온을 조절합니다." });
-                } else if (minTemp <= 10) {
-                    if (mainMsg === "") mainMsg = "장거리 훈련에 이상적인 상쾌한 날씨입니다.<br>땀 배출이 원활한 통기성 위주의 가벼운 복장이 좋습니다.";
-                    gears.push({ icon: "👕", name: "테크니컬 반팔 셔츠", desc: "뛰어난 통기성으로 장거리 훈련에도 쾌적함을 유지합니다." });
-                    if (!gears.find(g => g.name.includes("바람막이") || g.name.includes("재킷"))) gears.push({ icon: "🧥", name: "발수 코팅(DWR) 초경량 바람막이", desc: "갑작스러운 돌풍이나 기온 하락에 대비합니다." });
-                    gears.push({ icon: "🩳", name: "3~5인치 레이싱 쇼츠", desc: "가장 기본적이고 활동적인 길이의 쇼츠입니다." });
-                    gears.push({ icon: "🧦", name: "중목 기장 메리노 울 양말", desc: "발목을 덮어주며 물집을 방지하는 최적의 핏을 제공합니다." });
-                } else if (minTemp <= 15) {
-                    if (mainMsg === "") mainMsg = "페이스를 끌어올리기 최적의 기온입니다!<br>기록 단축(PB)을 위한 최경량 레이스 기어를 추천합니다.";
-                    gears.push({ icon: "🎽", name: "초경량 메시 싱글렛", desc: "공기 저항을 최소화하고 극강의 가벼움을 선사합니다." });
-                    gears.push({ icon: "🩳", name: "1~3인치 스플릿 쇼츠", desc: "다리의 가동범위를 극대화하여 스피드 훈련에 적합합니다." });
-                    gears.push({ icon: "🧦", name: "초경량 레이싱 양말", desc: "발의 열과 땀을 빠르게 배출하여 쾌적함을 극대화합니다." });
-                } else if (minTemp <= 22) {
-                    if (mainMsg === "") mainMsg = "페이스가 올라가면 덥게 느껴질 수 있는 기온입니다.<br>열 배출과 쿨링 기능이 탁월한 소재를 착용하세요.";
-                    gears.push({ icon: "🎽", name: "초경량 메시 싱글렛", desc: "탁월한 통기성으로 몸의 열기를 빠르게 식혀줍니다." });
-                    gears.push({ icon: "🩳", name: "1~3인치 스플릿 쇼츠", desc: "최고의 쿨링 효과와 활동성을 보장합니다." });
-                    gears.push({ icon: "🧢", name: "러닝 땀밴드", desc: "이마의 땀을 잡아 시야를 유지합니다." });
-                } else {
-                    if (mainMsg === "") mainMsg = "무더운 한여름 훈련입니다.<br>열사병 주의! 즉각적인 쿨링과 자외선 차단, 수분 보충 시스템이 필수입니다.";
-                    gears.push({ icon: "🎽", name: "초경량 메시 싱글렛", desc: "특수 냉감 소재처럼 열 배출을 빠르게 돕는 최경량 상의입니다." });
-                    gears.push({ icon: "🩳", name: "1~3인치 스플릿 쇼츠", desc: "여름철 열 배출을 위한 최적의 초경량 레이스 기어입니다." });
-                    gears.push({ icon: "🧢", name: "벤틸레이션 러닝 캡", desc: "열 배출과 땀 관리를 동시에 돕습니다." });
-                    gears.push({ icon: "🧴", name: "바디 글라이드(Body Glide)", desc: "고온 다습한 날 땀으로 인한 쓸림을 줄입니다." });
-                    gears.push({ icon: "🧴", name: "자외선 차단제", desc: "땀에 지워지지 않아 러닝 내내 피부를 보호합니다." });
-                }
-
-                // Add a light glove for any outdoor forecast window at or below 7°C.
-                if (minTemp <= 7 && !gears.some(g => g.name.includes("장갑"))) {
-                    gears.push({ icon: "🧤", name: "얇은 라이너 장갑" });
-                }
-
-                // Head and eye protection for the 05:30~07:00 running window
-                if (minTemp <= 0 && !gears.some(g => g.name.includes("비니") || g.name.includes("방한모"))) {
-                    gears.push({ icon: "🧢", name: "흡습속건 방한 러닝 비니", desc: "차가운 새벽 공기에서 머리와 귀의 열 손실을 줄여줍니다." });
-                } else if (maxTemp >= 18 && !gears.some(g => g.name.includes("땀밴드"))) {
-                    gears.push({ icon: "💦", name: "러닝 땀밴드", desc: "더운 날 이마의 땀을 흡수해 눈으로 흐르는 것을 막아줍니다." });
-                }
-
-                if (needsGoggles) {
-                    gears.push({ icon: "😎", name: "새벽 저광량 스포츠 고글", desc: "일출 후 맑은 구간의 낮은 각도 햇빛과 눈부심을 줄여줍니다." });
-                }
-            }
-
-            recText.innerHTML = mainMsg;
-            gears = gears.filter((gear, index, list) =>
-                list.findIndex(item => item.name === gear.name) === index
-            );
-            gearList.innerHTML = "";
-            gears.forEach(g => {
-                const imagePath = getGearImage(g.name);
-                gearList.innerHTML += `
-                    <div class="gear-item">
-                        <img class="gear-photo" src="${imagePath}" alt="${g.name}" loading="lazy">
-                        <div class="gear-info">
-                            <div class="gear-name">${g.name}</div>
-                        </div>
-                    </div>
-                `;
-            });
-
+            renderAdvice(data);
             document.getElementById('loading').classList.add('hidden');
             document.getElementById('timeline-date').classList.remove('hidden');
             document.getElementById('timeline').classList.remove('hidden');
