@@ -971,13 +971,11 @@
             align-items: center;
             justify-content: flex-start;
             min-width: 0;
-            min-height: 180px;
             overflow: hidden;
         }
 
         .gear-info,
-        .gear-name,
-        .gear-desc {
+        .gear-name {
             width: 100%;
             min-width: 0;
             overflow-wrap: anywhere;
@@ -1004,15 +1002,6 @@
             color: var(--text-main);
             font-weight: 800;
             letter-spacing: -0.02em;
-        }
-
-        .gear-desc {
-            margin-top: 7px;
-            font-size: 11px;
-            line-height: 1.5;
-            color: var(--text-sub);
-            font-weight: 400;
-            opacity: 0.82;
         }
 
         .loading {
@@ -1997,6 +1986,11 @@
                     gears.push({ icon: "🧴", name: "자외선 차단제", desc: "땀에 지워지지 않아 러닝 내내 피부를 보호합니다." });
                 }
 
+                // Add a light glove for any outdoor forecast window at or below 7°C.
+                if (minTemp <= 7 && !gears.some(g => g.name.includes("장갑"))) {
+                    gears.push({ icon: "🧤", name: "얇은 라이너 장갑" });
+                }
+
                 // Head and eye protection for the 05:30~07:00 running window
                 if (minTemp <= 0 && !gears.some(g => g.name.includes("비니") || g.name.includes("방한모"))) {
                     gears.push({ icon: "🧢", name: "흡습속건 방한 러닝 비니", desc: "차가운 새벽 공기에서 머리와 귀의 열 손실을 줄여줍니다." });
@@ -2021,7 +2015,6 @@
                         <img class="gear-photo" src="${imagePath}" alt="${g.name}" loading="lazy">
                         <div class="gear-info">
                             <div class="gear-name">${g.name}</div>
-                            ${g.desc ? `<div class="gear-desc">${g.desc}</div>` : ''}
                         </div>
                     </div>
                 `;
