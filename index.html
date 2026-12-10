@@ -1899,17 +1899,8 @@
             return { base, extra, alerts, indoor };
         }
 
-        // Low-profile fabric band with dipped sides for ear coverage; not over-ear muffs.
-        function earWarmerGraphic() {
-            return '<svg class="gear-photo" viewBox="0 0 180 92" aria-hidden="true" focusable="false">' +
-                '<rect width="180" height="92" fill="#e7dfd1"/>' +
-                '<ellipse cx="90" cy="67" rx="68" ry="7" fill="#b9ac9b" opacity=".35"/>' +
-                '<path d="M25 46c0-14 26-22 65-22s65 8 65 22v8c-27-8-103-8-130 0z" fill="#383f45"/>' +
-                '<ellipse cx="90" cy="39" rx="51" ry="9" fill="#ae9f8e"/>' +
-                '<path d="M25 46c18 6 39 9 65 9s47-3 65-9v10c-1 7-10 14-25 16-9 1-13-7-27-6H77c-14-1-18 7-27 6-15-2-24-9-25-16z" fill="#20262a"/>' +
-                '<path d="M30 52c16 6 36 8 60 8s44-2 60-8" fill="none" stroke="#596168" stroke-width="1.3" stroke-dasharray="2 2"/>' +
-                '</svg>';
-        }
+        // Studio product shot in the same card style as the other gear images.
+        const EAR_WARMER_PHOTO = "data:image/webp;base64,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";
 
         function renderAdvice(rows) {
             const advice = runningAdvice(rows, { sunrise: sunriseMinutes });
@@ -1922,8 +1913,8 @@
             document.getElementById('gear-base-heading').classList.toggle('hidden', advice.base.length === 0);
             document.getElementById('gear-extra').classList.toggle('hidden', advice.extra.length === 0);
             const cards = list => list.map(item => {
-                const image = item.asset === 'ear-warmer-band' ? earWarmerGraphic() :
-                    '<img class="gear-photo" src="' + getGearImage(item.asset) + '" alt="" loading="lazy">';
+                const photo = item.asset === 'ear-warmer-band' ? EAR_WARMER_PHOTO : getGearImage(item.asset);
+                const image = '<img class="gear-photo" src="' + photo + '" alt="" loading="lazy">';
                 return '<div class="gear-item">' + image +
                     '<div class="gear-info"><div class="gear-name">' + item.name + '</div></div></div>';
             }).join('');
