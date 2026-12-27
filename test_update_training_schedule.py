@@ -132,6 +132,22 @@ class TranscriptTests(unittest.TestCase):
         self.assertEqual("", ocr.reconcile("50007 x 156", "???", "?", "50007 x 156"))
         self.assertEqual("", ocr.reconcile("갑천 장거리 2707", "갑천 장거리 2707", "", ""))
 
+    def test_conflicting_race_names_stay_unpublished(self):
+        self.assertEqual("", ocr.reconcile(
+            "준천마라톤 / 유성국화마라톤", "준천마라톤 / 유성국화마라톤", "",
+            "춘천마라톤 / 유성국화마라톤"))
+
+    def test_mixed_workout_keeps_both_options(self):
+        self.assertEqual("카이스트 1000m x 5set / 빌드업런", ocr.reconcile(
+            "AAA 1000m x 5set /빌드업런", "카이스트 10000 ×55 /빌드업런",
+            "AAA 1000m x 5set / aeoe", "AAA 1000m x 5set /빌드업런"))
+        self.assertEqual("갑천 호수공원 LSD 12 / 25 km", ocr.reconcile(
+            "갑천 호수공원 [560 12 / 25 km", "갑천 호수공원 [560 12 / 25 0",
+            "AAA LSD 12/25 km", ""))
+        self.assertEqual("", ocr.reconcile(
+            "갑천 호수공원 [560 12 / 35 km", "갑천 호수공원 [560 12 / 25 0",
+            "AAA LSD 12/25 km", ""))
+
     def test_wrong_week_rejected_even_with_matching_month(self):
         dates = schedule.schedule_dates_for_run(datetime(2026, 12, 28, 4, tzinfo=schedule.KST))
         with patch.object(ocr, "read_date_cell", side_effect=list(map(str, range(21, 28)))):

@@ -1,4 +1,4 @@
-"""Read only the training column. Keep an image fallback on ambiguous rows."""
+"""Read training cells and cross-check printed dates against the intended week."""
 
 from __future__ import annotations
 
@@ -47,11 +47,44 @@ def read_text(gray: Image.Image, language: str) -> str:
 
 def reconcile(mixed: str, korean: str, english: str, binary: str) -> str:
     """Do not infer distances, repetitions or times from previous weeks."""
+    # A shared language model can make the same error on two gray images.
+    # An alternate contrast reading must not contradict a race or event name.
+    event_names = {
+        tuple(re.findall(r"[가-힣]*(?:마라톤|대회)", line))
+        for line in (mixed, korean, binary) if re.search(r"마라톤|대회", line)
+    }
+    if len(event_names) > 1:
+        return ""
+
+    # A combined workout can have a second Korean label after the interval.
+    # Parse the two agreed parts separately rather than dropping the second one.
+    if all(line.count("/") == 1 for line in (mixed, korean, english, binary)):
+        halves = [line.split("/") for line in (mixed, korean, english, binary)]
+        tail = halves[1][1].strip()
+        if (re.fullmatch(r"[가-힣 ]{2,30}", tail)
+                and all(halves[i][1].strip() == tail for i in (0, 3))
+                and re.search(r"\d+m\s*[x×]", halves[2][0], re.I)):
+            main = reconcile(*(parts[0].strip() for parts in halves))
+            return f"{main} / {tail}" if main else ""
+
+    dual = re.search(r"\bLSD\s+(\d{1,2})\s*/\s*(\d{1,2})\s*km$", english, re.I)
+    if dual:
+        suffix = rf"\s+{dual[1]}\s*/\s*{dual[2]}\s*[kK][mM]$"
+        prefix = re.match(r"^([가-힣 ]+?)\s+[^가-힣]+", mixed)
+        if prefix and korean.startswith(prefix[1] + " ") and re.search(suffix, mixed):
+            return f"{prefix[1]} LSD {dual[1]} / {dual[2]} km"
+
+    if (english.startswith("JTBC ") and mixed == korean
+            and re.fullmatch(r"\d{4} 마라톤 / 계족산 \d회전", mixed)):
+        return "JTBC " + mixed.split(" ", 1)[1]
+
     # Korean recognition frequently reads the m and set suffixes as digits.
     # Use a complete English measurement and a separately read Korean prefix.
     prefix = re.match(r"^((?:[가-힣, ]+\s*/\s*)?카이스트(?:\s*업힐)?)\s*(\d+)", korean)
     track = re.search(r"\b([1-9]\d{1,4})m\s*[x×]\s*([1-9]\d?(?:\.5)?)\s*set$", english, re.I)
     if prefix and track and prefix[2].startswith(track[1]):
+        if re.search(r"\d+m\b", korean) and prefix[2] != track[1]:
+            return ""
         dist, count = track.groups()
         # A conflicting fully legible set count is unsafe to auto-publish.
         for line in (mixed, binary):
@@ -63,6 +96,8 @@ def reconcile(mixed: str, korean: str, english: str, binary: str) -> str:
     distance = re.search(r"\b([1-9]\d?(?:\.\d+)?)\s*km$", english, re.I)
     long_run = re.fullmatch(r"((?:[가-힣, ]+\s*/\s*)?갑천\s*장거리)\s*(\d+(?:\.\d+)?).*", mixed)
     if distance and long_run and long_run[2].startswith(distance[1]):
+        if re.search(r"[/+]", mixed.split("장거리", 1)[-1]):
+            return ""
         if re.search(r"km$", mixed, re.I) and long_run[2] != distance[1]:
             return ""
         return f"{long_run[1]} {distance[0]}"
