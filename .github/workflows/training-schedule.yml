@@ -6,12 +6,16 @@ on:
       - main
     paths:
       - 'update_training_schedule.py'
+      - 'training_ocr.py'
+      - 'training_templates.json'
       - 'test_update_training_schedule.py'
       - '.github/workflows/training-schedule.yml'
   schedule:
-    # Sunday 12:00-23:00 KST, once an hour (UTC 03:00-14:00).
+    # Sunday 12:00-23:00 KST, once an hour.
     - cron: '0 3-14 * * 0'
-    # Monday 09:00-12:00 KST, once an hour (UTC 00:00-03:00).
+    # Monday 04:00 KST is Sunday 19:00 UTC.
+    - cron: '0 19 * * 0'
+    # Keep the Monday 09:00-12:00 KST catch-up window.
     - cron: '0 0-3 * * 1'
   workflow_dispatch:
 
@@ -22,37 +26,64 @@ concurrency:
 jobs:
   update-training-schedule:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
 
     steps:
-      - name: Checkout
+      - name: Checkout the latest main, including any reviewed text
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install image and browser dependencies
+      - name: Install image, OCR and browser dependencies
         run: |
           pip install pillow playwright requests
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          tesseract --list-langs | grep -qx kor
           playwright install --with-deps chromium
 
-      - name: Check latest Naver Cafe schedule
-        run: python -m unittest test_update_training_schedule.py
+      - name: Test schedule collection, OCR and repair
+        run: python -m unittest -v test_update_training_schedule.py
 
-      - name: Update latest Naver Cafe schedule
-        run: python update_training_schedule.py ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
-
-      - name: Commit schedule when changed
+      - name: Import the new table with text or repair the saved week
+        env:
+          CRON: ${{ github.event.schedule }}
         run: |
-          if git diff --quiet -- training_schedule.json assets/training; then
-            echo "No new weekly schedule yet."
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            python update_training_schedule.py --force
+          elif [[ "$CRON" == '0 19 * * 0' || "$GITHUB_EVENT_NAME" == push ]]; then
+            python update_training_schedule.py --verify
+          else
+            python update_training_schedule.py
+          fi
+
+      - name: Publish the text and images together
+        run: |
+          git add training_schedule.json assets/training/current
+          if git diff --cached --quiet; then
+            echo "No changes to publish."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add training_schedule.json assets/training
-          git commit -m "Update weekly training schedule"
-          git push
+          git commit -m "Update weekly training schedule with transcripts"
+          # Concurrent weather commits can advance main. Never overwrite a schedule edit.
+          git fetch --no-tags origin main
+          git diff --quiet HEAD^ FETCH_HEAD -- training_schedule.json assets/training/current || {
+            echo "::error::A newer schedule edit exists. Skipping this stale write."
+            exit 1
+          }
+          git rebase FETCH_HEAD
+          git push origin HEAD:main
+
+      # Save readable rows and the original image before reporting unresolved dates.
+      - name: Verify all seven days and report any missing text
+        if: github.event.schedule != '0 3-14 * * 0'
+        run: python update_training_schedule.py --check

@@ -1,4 +1,4 @@
-"""Fetch and publish the latest weekly Naver Cafe training table without OCR."""
+"""Fetch and publish the latest weekly Naver Cafe training table with per-day text and original images."""
 
 from __future__ import annotations
 
@@ -14,6 +14,8 @@ from zoneinfo import ZoneInfo
 import requests
 from PIL import Image
 from playwright.sync_api import sync_playwright
+
+from training_ocr import check_week, transcribe
 
 
 CAFE_ID = "30488045"
@@ -259,8 +261,10 @@ def validate_schedule(schedule: list[dict]) -> None:
             raise RuntimeError(f"날짜와 요일이 일치하지 않습니다: {item}")
 
 
-def build_schedule_from_table(article: dict, image_url: str, image: Image.Image) -> dict:
-    now = datetime.now(KST)
+def build_schedule_from_table(
+    article: dict, image_url: str, image: Image.Image, *, previous=None, now=None
+) -> dict:
+    now = now or datetime.now(KST)
     week_label = parse_week_label(article["title"])
     match = re.fullmatch(r"(\d{1,2})월 (\d)주", week_label)
     if not match:
@@ -273,15 +277,31 @@ def build_schedule_from_table(article: dict, image_url: str, image: Image.Image)
             f"게시물 주차({week_label})가 현재 일정 주간과 일치하지 않습니다."
         )
 
-    validate_schedule_table(image)
-    schedule = [
-        {
-            "date": dates[row_index].isoformat(),
-            "day": weekday,
-            "training": "",
-        }
-        for row_index, weekday in TARGET_ROW_INDEXES.items()
-    ]
+    bounds = schedule_row_boundaries(image)
+    sep = find_training_column_start(image, bounds[0], bounds[-1])
+    mismatches = check_week(image, sep, bounds, dates)
+    if mismatches:
+        print(f"::warning::표의 날짜 한 곳을 확인하세요 {mismatches}")
+
+    # Preserve reviewed text only for the same table and date. Never roll
+    # forward a workout simply because the weekday is the same.
+    previous = previous or {}
+    saved = {}
+    if (previous.get("article_id") == article["article_id"]
+            and previous.get("source_image_url") == image_url):
+        saved = {row.get("date"): row for row in previous.get("schedule") or []
+                 if isinstance(row, dict)}
+    schedule = []
+    for index, weekday in TARGET_ROW_INDEXES.items():
+        date = dates[index].isoformat()
+        row = saved.get(date, {})
+        title = row.get("training")
+        if not isinstance(title, str) or not title.strip():
+            cell = image.crop((sep + 1, bounds[index] + 1, image.width - 5, bounds[index + 1]))
+            title = transcribe(cell)
+            if not title:
+                print(f"::warning::{date} 훈련 판독 보류. 원본 행 이미지를 유지합니다.")
+        schedule.append({**row, "date": date, "day": weekday, "training": title})
     validate_schedule(schedule)
     return {
         "article_id": article["article_id"],
@@ -289,7 +309,7 @@ def build_schedule_from_table(article: dict, image_url: str, image: Image.Image)
         "week_label": week_label,
         "source_url": article["url"],
         "source_image_url": image_url,
-        "published_at": None,
+        "published_at": previous.get("published_at") if saved else None,
         "updated_at": now.isoformat(timespec="seconds"),
         "schedule": schedule,
     }
@@ -301,38 +321,113 @@ def load_existing() -> dict:
     return json.loads(OUTPUT_PATH.read_text(encoding="utf-8"))
 
 
-def update_from_cafe(force: bool = False) -> bool:
-    article = find_latest_article()
+def current_week(data: dict, now: datetime) -> bool:
+    """Require evidence for this week even if some or all rows disappeared."""
+    target = {day.isoformat() for day in schedule_dates_for_run(now)}
+    dates = {row.get("date") for row in data.get("schedule") or [] if isinstance(row, dict)}
+    if dates:
+        return bool(target & dates)
+    try:
+        updated = datetime.fromisoformat(data["updated_at"]).astimezone(KST)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return schedule_dates_for_run(updated) == schedule_dates_for_run(now)
+
+
+def check_complete(data: dict, now: datetime) -> None:
+    rows = data.get("schedule") or []
+    expected = [d.isoformat() for d in schedule_dates_for_run(now)]
+    if [r.get("date") if isinstance(r, dict) else None for r in rows] != expected:
+        raise RuntimeError(f"주간 일정 날짜 누락 또는 불일치 ({expected[0]} ~ {expected[-1]})")
+    validate_schedule(rows)
+    missing = [r["date"] for r in rows
+               if not isinstance(r.get("training"), str) or not r["training"].strip()]
+    if missing:
+        raise RuntimeError("훈련 텍스트 미확인 " + ", ".join(missing))
+    for row in rows:
+        path = IMAGE_DIR / DAY_IMAGE_NAMES[row["day"]]
+        if not path.is_file() or row.get("image_path") != path.relative_to(OUTPUT_PATH.parent).as_posix():
+            raise RuntimeError(f"일정 이미지 누락 {row['date']}")
+    if not (IMAGE_DIR / "original.webp").is_file():
+        raise RuntimeError("원본 주간 일정 이미지 누락")
+    print(f"훈련 검증 완료 {expected[0]} ~ {expected[-1]} (7/7)")
+
+
+def save_week(image: Image.Image, data: dict, previous: dict) -> bool:
+    write_schedule_images(image, data)
+    if {**data, "updated_at": previous.get("updated_at")} == previous:
+        return False
+    OUTPUT_PATH.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    count = sum(bool(row["training"].strip()) for row in data["schedule"])
+    print(f"{data['week_label']} 원본 7행 저장, 텍스트 {count}/7")
+    return True
+
+
+def repair_saved_week(existing: dict, now: datetime) -> bool:
+    article = {"article_id": existing["article_id"], "title": existing["article_title"],
+               "url": existing["source_url"]}
+    with Image.open(IMAGE_DIR / "original.webp") as source:
+        image = source.convert("RGB")
+    rebuilt = build_schedule_from_table(
+        article, existing["source_image_url"], image, previous=existing, now=now
+    )
+    return save_week(image, {**existing, **rebuilt}, existing)
+
+
+def update_from_cafe(force: bool = False, verify: bool = False) -> bool:
+    now = datetime.now(KST)
     existing = load_existing()
-    if not force and existing.get("article_id") == article["article_id"]:
+    # An existing article ID is not a completeness check. Repair missing rows
+    # locally first, including during a Naver outage or the Monday audit.
+    if not force and current_week(existing, now):
+        try:
+            check_complete(existing, now)
+        except (KeyError, RuntimeError, ValueError) as error:
+            print(f"저장된 주간 일정 재검사 중 ({error})")
+            try:
+                return repair_saved_week(existing, now)
+            except (KeyError, OSError, RuntimeError, ValueError) as repair_error:
+                print(f"::warning::저장 원본 복구 실패, 카페 재수집 ({repair_error})")
+                force = True
+        else:
+            if verify:
+                return False
+
+    article = find_latest_article()
+    same = existing.get("article_id") == article["article_id"]
+    if same and not current_week(existing, now):
+        if verify or force:
+            raise RuntimeError("새 주간 일정 게시물이 없습니다. 지난주 자료를 유지합니다.")
+        print("새 주간 일정 게시물을 기다립니다.")
+        return False
+    if same and not force:
         print(f"이미 반영된 게시물입니다: {article['title']}")
         return False
+    if existing.get("article_id", 0) > article["article_id"]:
+        raise RuntimeError("카페가 더 이전 게시물을 반환했습니다.")
 
     image_urls = find_schedule_images(article)
     if not image_urls:
         raise RuntimeError("게시물에서 일정 이미지를 찾지 못했습니다.")
 
-    candidates = []
-    errors = []
-    for image_url in image_urls:
-        image = download_image(image_url)
+    candidates, errors = [], []
+    for url in image_urls:
         try:
-            data = build_schedule_from_table(article, image_url, image)
-            candidates.append((image.width * image.height, image, data))
-        except Exception as error:
+            image = download_image(url)
+            validate_schedule_table(image)
+            candidates.append((image.width * image.height, url, image))
+        except (OSError, RuntimeError, ValueError) as error:
             errors.append(str(error))
-
-    if not candidates:
-        raise RuntimeError("훈련 일정 표 분석에 실패했습니다: " + " | ".join(errors[-5:]))
-
-    _, best_image, best = max(candidates, key=lambda item: item[0])
-    write_schedule_images(best_image, best)
-    OUTPUT_PATH.write_text(
-        json.dumps(best, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    print(f"{best['week_label']} 원본 일정 이미지 7개 행을 저장했습니다.")
-    return True
+    for _, url, image in sorted(candidates, key=lambda item: item[0], reverse=True):
+        try:
+            data = build_schedule_from_table(article, url, image, previous=existing, now=now)
+        except (RuntimeError, ValueError) as error:
+            errors.append(str(error))
+            continue
+        return save_week(image, data, existing)
+    raise RuntimeError("훈련 일정 표 분석에 실패했습니다: " + " | ".join(errors[-5:]))
 
 
 def main() -> int:
@@ -340,6 +435,8 @@ def main() -> int:
     parser.add_argument("--image", type=Path, help="로컬 일정표 이미지 구조 테스트")
     parser.add_argument("--week-label", help="로컬 이미지의 주차, 예: 8월 2주")
     parser.add_argument("--force", action="store_true", help="같은 게시물도 다시 저장")
+    parser.add_argument("--verify", action="store_true", help="이번 주 누락 복구, 미수집 시 카페 재시도")
+    parser.add_argument("--check", action="store_true", help="저장된 이번 주 7일 완전성 검사")
     args = parser.parse_args()
 
     if args.image:
@@ -354,7 +451,10 @@ def main() -> int:
         return 0
 
     try:
-        update_from_cafe(force=args.force)
+        if args.check:
+            check_complete(load_existing(), datetime.now(KST))
+        else:
+            update_from_cafe(force=args.force, verify=args.verify)
         return 0
     except Exception as error:
         print(f"일정 업데이트 실패: {error}", file=sys.stderr)
