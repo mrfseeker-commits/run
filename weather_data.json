@@ -1,7 +1,7 @@
 {
   "target_date": "20261229",
-  "issued_at": "2026-12-28T05:00+09:00",
-  "updated_at": "2026-12-27T22:54:16+00:00",
+  "issued_at": "2026-12-28T08:00+09:00",
+  "updated_at": "2026-12-27T23:44:56+00:00",
   "rows": [
     {
       "time": "04:00",
@@ -12,20 +12,20 @@
       "sky": "Clear",
       "humidity": 75.0,
       "source": "short",
-      "issued_at": "2026-12-28T05:00+09:00",
-      "pop_issued_at": "2026-12-28T05:00+09:00"
+      "issued_at": "2026-12-28T08:00+09:00",
+      "pop_issued_at": "2026-12-28T08:00+09:00"
     },
     {
       "time": "05:00",
       "temp": -3.0,
-      "wind": 0.8,
+      "wind": 0.7,
       "pop": 0,
       "pty": 0,
       "sky": "Clear",
       "humidity": 75.0,
       "source": "short",
-      "issued_at": "2026-12-28T05:00+09:00",
-      "pop_issued_at": "2026-12-28T05:00+09:00"
+      "issued_at": "2026-12-28T08:00+09:00",
+      "pop_issued_at": "2026-12-28T08:00+09:00"
     },
     {
       "time": "06:00",
@@ -36,8 +36,8 @@
       "sky": "Clear",
       "humidity": 70.0,
       "source": "short",
-      "issued_at": "2026-12-28T05:00+09:00",
-      "pop_issued_at": "2026-12-28T05:00+09:00"
+      "issued_at": "2026-12-28T08:00+09:00",
+      "pop_issued_at": "2026-12-28T08:00+09:00"
     },
     {
       "time": "07:00",
@@ -48,20 +48,20 @@
       "sky": "Clear",
       "humidity": 65.0,
       "source": "short",
-      "issued_at": "2026-12-28T05:00+09:00",
-      "pop_issued_at": "2026-12-28T05:00+09:00"
+      "issued_at": "2026-12-28T08:00+09:00",
+      "pop_issued_at": "2026-12-28T08:00+09:00"
     },
     {
       "time": "08:00",
       "temp": -4.0,
-      "wind": 0.6,
+      "wind": 0.5,
       "pop": 0,
       "pty": 0,
       "sky": "Clear",
       "humidity": 65.0,
       "source": "short",
-      "issued_at": "2026-12-28T05:00+09:00",
-      "pop_issued_at": "2026-12-28T05:00+09:00"
+      "issued_at": "2026-12-28T08:00+09:00",
+      "pop_issued_at": "2026-12-28T08:00+09:00"
     }
   ],
   "forecasts": {
@@ -134,8 +134,8 @@
     },
     "20261229": {
       "target_date": "20261229",
-      "issued_at": "2026-12-28T05:00+09:00",
-      "updated_at": "2026-12-27T22:54:16+00:00",
+      "issued_at": "2026-12-28T08:00+09:00",
+      "updated_at": "2026-12-27T23:44:56+00:00",
       "rows": [
         {
           "time": "04:00",
@@ -146,20 +146,20 @@
           "sky": "Clear",
           "humidity": 75.0,
           "source": "short",
-          "issued_at": "2026-12-28T05:00+09:00",
-          "pop_issued_at": "2026-12-28T05:00+09:00"
+          "issued_at": "2026-12-28T08:00+09:00",
+          "pop_issued_at": "2026-12-28T08:00+09:00"
         },
         {
           "time": "05:00",
           "temp": -3.0,
-          "wind": 0.8,
+          "wind": 0.7,
           "pop": 0,
           "pty": 0,
           "sky": "Clear",
           "humidity": 75.0,
           "source": "short",
-          "issued_at": "2026-12-28T05:00+09:00",
-          "pop_issued_at": "2026-12-28T05:00+09:00"
+          "issued_at": "2026-12-28T08:00+09:00",
+          "pop_issued_at": "2026-12-28T08:00+09:00"
         },
         {
           "time": "06:00",
@@ -170,8 +170,8 @@
           "sky": "Clear",
           "humidity": 70.0,
           "source": "short",
-          "issued_at": "2026-12-28T05:00+09:00",
-          "pop_issued_at": "2026-12-28T05:00+09:00"
+          "issued_at": "2026-12-28T08:00+09:00",
+          "pop_issued_at": "2026-12-28T08:00+09:00"
         },
         {
           "time": "07:00",
@@ -182,20 +182,20 @@
           "sky": "Clear",
           "humidity": 65.0,
           "source": "short",
-          "issued_at": "2026-12-28T05:00+09:00",
-          "pop_issued_at": "2026-12-28T05:00+09:00"
+          "issued_at": "2026-12-28T08:00+09:00",
+          "pop_issued_at": "2026-12-28T08:00+09:00"
         },
         {
           "time": "08:00",
           "temp": -4.0,
-          "wind": 0.6,
+          "wind": 0.5,
           "pop": 0,
           "pty": 0,
           "sky": "Clear",
           "humidity": 65.0,
           "source": "short",
-          "issued_at": "2026-12-28T05:00+09:00",
-          "pop_issued_at": "2026-12-28T05:00+09:00"
+          "issued_at": "2026-12-28T08:00+09:00",
+          "pop_issued_at": "2026-12-28T08:00+09:00"
         }
       ]
     }
