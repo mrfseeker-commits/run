@@ -5,48 +5,48 @@
   "source_url": "https://cafe.naver.com/f-e/cafes/30488045/articles/3916?menuid=13&referrerAllArticles=false",
   "source_image_url": "https://cafeptthumb-phinf.pstatic.net/MjAyNjEyMjdfMiAg/MDAxNzk4MzU1NjkxNDQ4.yfefWP-1GYqknVMTsm8gSs3PobMMQJYzspGmY6AjT5og.W_eZFavdqsmo0B_-kdxKxHFqKhgb9HBCDLml6JbH428g.PNG/image.png?type=w1600",
   "published_at": null,
-  "updated_at": "2026-12-27T18:33:29+09:00",
+  "updated_at": "2026-12-28T04:18:23+09:00",
   "schedule": [
     {
       "date": "2026-12-28",
       "day": "월",
-      "training": "",
+      "training": "자율훈련 / 갑천조깅(60분)",
       "image_path": "assets/training/current/monday.webp"
     },
     {
       "date": "2026-12-29",
       "day": "화",
-      "training": "",
+      "training": "카이스트 업힐",
       "image_path": "assets/training/current/tuesday.webp"
     },
     {
       "date": "2026-12-30",
       "day": "수",
-      "training": "",
+      "training": "자율훈련 / 갑천조깅(60분)",
       "image_path": "assets/training/current/wednesday.webp"
     },
     {
       "date": "2026-12-31",
       "day": "목",
-      "training": "",
+      "training": "카이스트 1000m x 5set",
       "image_path": "assets/training/current/thursday.webp"
     },
     {
       "date": "2027-01-01",
       "day": "금",
-      "training": "",
+      "training": "갑하산 일출 / 맨몸마라톤",
       "image_path": "assets/training/current/friday.webp"
     },
     {
       "date": "2027-01-02",
       "day": "토",
-      "training": "",
+      "training": "카이스트 5000m x 1set",
       "image_path": "assets/training/current/saturday.webp"
     },
     {
       "date": "2027-01-03",
       "day": "일",
-      "training": "",
+      "training": "갑천 장거리 36Km",
       "image_path": "assets/training/current/sunday.webp"
     }
   ],
