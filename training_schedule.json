@@ -1,52 +1,52 @@
 {
-  "article_id": 3893,
-  "article_title": "12월4주 주간 일정/정산",
-  "week_label": "12월 4주",
-  "source_url": "https://cafe.naver.com/f-e/cafes/30488045/articles/3893?menuid=13&referrerAllArticles=false",
-  "source_image_url": "https://cafeptthumb-phinf.pstatic.net/MjAyNjEyMjBfOTQg/MDAxNzk3Nzc0NzUxNzQ4.wHO632dQeeF4FSPFMGUAIJuIqoHW7iQOLGAqVBVmsZYg.bCxwJPvW3sYZQc0ClPOMT5oFZWj35n9o1njjqDZsAJUg.PNG/image.png?type=w1600",
+  "article_id": 3916,
+  "article_title": "12월5주 주간 일정/정산",
+  "week_label": "12월 5주",
+  "source_url": "https://cafe.naver.com/f-e/cafes/30488045/articles/3916?menuid=13&referrerAllArticles=false",
+  "source_image_url": "https://cafeptthumb-phinf.pstatic.net/MjAyNjEyMjdfMiAg/MDAxNzk4MzU1NjkxNDQ4.yfefWP-1GYqknVMTsm8gSs3PobMMQJYzspGmY6AjT5og.W_eZFavdqsmo0B_-kdxKxHFqKhgb9HBCDLml6JbH428g.PNG/image.png?type=w1600",
   "published_at": null,
-  "updated_at": "2026-12-20T23:55:24+09:00",
+  "updated_at": "2026-12-27T18:33:29+09:00",
   "schedule": [
     {
-      "date": "2026-12-21",
+      "date": "2026-12-28",
       "day": "월",
-      "training": "자율훈련 / 갑천조깅(60분)",
+      "training": "",
       "image_path": "assets/training/current/monday.webp"
     },
     {
-      "date": "2026-12-22",
+      "date": "2026-12-29",
       "day": "화",
-      "training": "카이스트 업힐 200m x 15set",
+      "training": "",
       "image_path": "assets/training/current/tuesday.webp"
     },
     {
-      "date": "2026-12-23",
+      "date": "2026-12-30",
       "day": "수",
-      "training": "자율훈련 / 갑천조깅(60분)",
+      "training": "",
       "image_path": "assets/training/current/wednesday.webp"
     },
     {
-      "date": "2026-12-24",
+      "date": "2026-12-31",
       "day": "목",
-      "training": "카이스트 2000m x 3set",
+      "training": "",
       "image_path": "assets/training/current/thursday.webp"
     },
     {
-      "date": "2026-12-25",
+      "date": "2027-01-01",
       "day": "금",
-      "training": "갑천 호수공원 LSD 12 / 25 km",
+      "training": "",
       "image_path": "assets/training/current/friday.webp"
     },
     {
-      "date": "2026-12-26",
+      "date": "2027-01-02",
       "day": "토",
-      "training": "카이스트 5000m x 1set",
+      "training": "",
       "image_path": "assets/training/current/saturday.webp"
     },
     {
-      "date": "2026-12-27",
+      "date": "2027-01-03",
       "day": "일",
-      "training": "갑천 장거리 32Km",
+      "training": "",
       "image_path": "assets/training/current/sunday.webp"
     }
   ],
