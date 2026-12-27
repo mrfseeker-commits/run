@@ -168,10 +168,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  src.addEventListener('keydown',e=>e.stopPropagation());
  src.addEventListener('click',e=>{if(e.target===src)src.close()});
  window.mapRoom=()=>{
-  const mob=innerWidth<730,side=document.getElementById('runner'),head=document.getElementById('dawn').getBoundingClientRect().bottom,
-     sh=side.getBoundingClientRect(),short=innerHeight<=620,cover=mob?(sh.height?innerHeight-sh.top:Math.floor(innerHeight*.385)+52):67;
-  return {mob,L:mob?4:(sh.right||Math.min(innerWidth*.32,384)+16)+8,R:mob?5:32,T:head+(mob?(short?40:84):63),B:cover+(mob?4:2)}
+  const side=document.getElementById('runner'),head=document.getElementById('dawn').getBoundingClientRect().bottom,
+     sh=side.getBoundingClientRect(),short=innerHeight<=620,landscape=innerWidth>=540&&innerWidth<730&&innerHeight<=480,
+     mob=innerWidth<730&&!landscape,cover=mob?(sh.height?innerHeight-sh.top:Math.max(172,Math.min(innerHeight*.26,250))+45):landscape?45:67;
+  return {mob,L:mob?4:(sh.right||Math.min(innerWidth*.32,384)+16)+8,R:mob?5:32,T:head+(mob?(short?42:74):landscape?42:63),B:cover+(mob?4:2)}
  };
+ // On rotation some mobile browsers report a transient viewport to the scene's resize handler.
+ let resizeCheck;
+ addEventListener('resize',()=>{
+  const width=innerWidth,height=innerHeight;
+  cancelAnimationFrame(resizeCheck);
+  resizeCheck=requestAnimationFrame(()=>{
+   if(width!==innerWidth||height!==innerHeight)dispatchEvent(new Event('resize'))
+  })
+ });
 })();
 </script>
 
@@ -663,7 +673,7 @@ window.flightLine=([x,y],[u,v])=>{
 window.routeBadgePosition=([px,py],w,h,dx,dy,[l,t,r,b],markers,line,placed,controls)=>{
  const a=w/2+16,c=h/2+16;
  let best=Infinity,result;
- for(const [mx,my] of [[dx,dy],[0,c],[0,-c],[a,0],[-a,0],[a,c],[-a,c],[a,-c],[-a,-c],[0,2*c],[0,-2*c]]){
+ for(const [mx,my] of [[dx,dy],[0,c],[0,-c],[a,0],[-a,0],[a,c],[-a,c],[a,-c],[-a,-c],[0,2*c],[0,-2*c],[2*a,0],[-2*a,0],[2*a,-c],[2*a,c],[-2*a,-c],[-2*a,c]]){
   const x=Math.round(Math.max(l,Math.min(r-w,px+mx-w/2))),y=Math.round(Math.max(t,Math.min(b-h,py+my-h/2)));
   const covers=([u,v],pad)=>x-pad<u&&u<x+w+pad&&y-pad<v&&v<y+h+pad;
   let cost=Math.hypot(x+w/2-px-dx,y+h/2-py-dy);
@@ -821,10 +831,9 @@ function clockText(sec){
   ui={play:$('#playRun'),progress:$('#distanceRun'),time:$('#timeRun'),label:$('#legLabel'),stage:$('#stageRun'),hint:$('#cueRun'),glyph:$('#cueIcon'),note:$('#noteRun'),field:$('#fromField'),hill:$('#fromHill')};
   ui.eta=$('#approachTime');ui.play.onclick=toggle;
   // Put the start button within reach on small screens without scrolling the map.
-  if(innerWidth<730){
+  if(innerWidth<730||matchMedia('(pointer:coarse) and (max-height:540px)').matches){
    const sim=ui.play.closest('.sim'),tray=sim.parentElement;
-   tray.querySelector(':scope > .summaryBox,:scope > .values')?.before(sim);
-   if(innerHeight<736)tray.querySelector(':scope > .pinnedPlan,:scope > .planButton')?.before(sim)
+   tray.querySelector(':scope > .pinnedPlan,:scope > .planButton,:scope > .summaryBox,:scope > .values')?.before(sim)
   }
   ui.road=$('#approachRun');ui.rate=$('#runRate');
   ui.field.onclick=()=>restart('fly');ui.hill.onclick=()=>restart('hill',mode==='fly');
@@ -995,7 +1004,7 @@ const raw=JSON.parse($('#topo').textContent),{routes,roads,alt,contours}=raw;
 const titles=['차도·진입로','인도','보행로','보행·자전거 통행','횡단 구간','계단','보행 제한 또는 미확인','산책·작업로','자전거도로 · 보행 제한 또는 미확인'],colors=['#475565','#ffb832','#ffbc44','#00aca5','#ffffff','#ae3c5b','#7b6baa','#997855','#cc3578'];
 const surface={tartan:'탄성 포장',paving_stones:'보도블록',asphalt:'아스팔트',concrete:'콘크리트',unpaved:'비포장',wood:'목재',grass:'잔디',dirt:'흙길',paved:'포장',rock:'돌길'};
 let course=null,filter='all',show=true,mark=null,tipTime,roadMap,contourMap,points=[],badgeHits=[],movedOut=false,uiMode='list';
-const pinsData=[],placesData=[];let wasSmall=small();
+const pinsData=[],placesData=[];let wasSmall=small(),mapControls=[];
 const P=(x,y,z)=>new T.Vector3(x,z,-y),rasterW=Math.min(4096,renderer.capabilities.maxTextureSize),constSize=1420;
 function makeMap(kind){
  const C=document.createElement('canvas');C.width=C.height=rasterW;const c=C.getContext('2d');
@@ -1759,8 +1768,8 @@ function open(r){
  $('#query').value='';$('#query').blur();$('#tip').hidden=true;$('#roadinfo').hidden=true;
  const opts=detailOptions(r),other=r.mode!=='walk',cLabel=r.five&&r.mode==='road'?'차도 비교용 · 훈련 제외':r.fieldCheck?'현장 확인 전 훈련 보류':r.mode==='trail'&&r.surface==='노면 미확인'&&!r.manualTraining?r.access.replace(' · 노면 미확인',' · '+r.score):r.manualTraining?'산책로 · 추정 편차 큼':other?(r.mode==='road'?'차도 비교용 · 보행로 확인':'포장 등산로 · 추정'):r.isRecord?'GPX 13회 평균':r.score==='방향 일치'?'지형 추정':r.score;
  side.style.setProperty('--col',r.color);
- side.innerHTML='<div class="backRail"><button id="backlist">'+ico('M20 12H4m7-7-7 7 7 7')+'코스 목록으로 돌아가기</button></div>'+
- '<div class="flexrow courseTitle"><h2><i class="round">'+r.id+'</i>'+E(r.name)+'</h2><button id="focusR" class="tiny" title="지도에서 코스 위치로 이동">'+ico('M12 2v4M2 12h4m6 10v-4m10-6h-4M12 5a7 7 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0')+'중심</button></div>'+
+ side.innerHTML='<div class="hillHeader"><div class="backRail"><button id="backlist" aria-label="코스 목록으로 돌아가기">'+ico('M20 12H4m7-7-7 7 7 7')+'<span><span>코스 </span>목록<span>으로 돌아가기</span></span></button></div>'+
+  '<div class="flexrow courseTitle"><h2><i class="round">'+r.id+'</i>'+E(r.name)+'</h2><button id="focusR" class="tiny" title="지도에서 코스 위치로 이동">'+ico('M12 2v4M2 12h4m6 10v-4m10-6h-4M12 5a7 7 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0')+'중심</button></div></div>'+
  '<div class="pinnedPlan">'+coach.button(r)+'</div><div class="summaryBox">'+run.measurements(r)+(r.fabGain!=null?training.compare(r):'')+'</div>'+run.controls()+
  (r.baa?'<div class="baaDetail">오르막 편도 200m · 반환 후 같은 길로 복귀</div>':'')+'<div class="accessline"><b>'+cLabel+'</b><span>'+E(r.mode==='walk'?r.access:r.surface)+' · '+(r.fieldCheck?'차도 104m':r.cross.length?'교차 '+r.cross.length+'회':'교차 0회')+'</span></div>'+
  (r.fieldCheck?'<p class="shortWarn">샛길 이후 차량 진입로입니다. 보도가 확인되지 않아 비교용으로만 표시합니다.</p>':'')+
@@ -1822,6 +1831,7 @@ function paintMap(){
  if(paint.width!==Math.round(W*dpr)||paint.height!==Math.round(H*dpr)){paint.width=Math.round(W*dpr);paint.height=Math.round(H*dpr);chartDraw()}
  if(wasSmall!==small()){miniLegend(small()||innerWidth<1200||innerHeight<810);wasSmall=small()}
  ctx.setTransform(paint.width/W,0,0,paint.height/H,0,0);ctx.clearRect(0,0,W,H);points=[];let used=0;badgeHits=[];
+ mapControls=[$('.bottom'),$('#legend'),$('#compass'),$('footer')].map(e=>e.getBoundingClientRect()).filter(b=>b.width);
  if(stand.active){
   for(const el of [...pinsData,...placesData])el.hidden=true;
   stand.labels(ctx,W,H,room);return
@@ -1849,7 +1859,7 @@ function paintMap(){
   segment([loc,[x+w/2,y+h/2]],'#fff',3.7);segment([loc,[x+w/2,y+h/2]],r.color,1.5);
   badgeHits.push({x,y,w,h,label,col:r.color,invert})
  }
- const controls=show?[$('#plus').parentElement,$('#legend'),$('#compass'),...(course?[$('footer')]:[])].map(e=>e.getBoundingClientRect()).filter(b=>b.width):[];
+ const controls=mapControls;
  const approach=course&&run.overviewLead;
  let endpoints,routeLine;
  if(show&&approach){
@@ -1874,7 +1884,7 @@ function paintMap(){
    ctx.save();ctx.translate(x,y);ctx.rotate(theta);segment([[-z,-z],[z*.5,0],[-z,z]],col,4.5);segment([[-z,-z],[z*.5,0],[-z,z]],'#fff',2.1);ctx.restore()
   }
   if(!course){
-   const compact=drawing.length>8||small()||W-room.L<556,loc=at(r.a*.52);
+   const compact=drawing.length>8||small()||W-room.L<556||H<=540,loc=at(r.a*.52);
    const presets={'01':[57,37],'02':[-24,-41],'03':[-46,-39],'04':[47,-26],'05':[-32,-34],'06':[-64,-47],'71':[50,-43],'70':[62,46],'56':[-70,40]};
    const offsets=(!compact||drawing.length<=6)&&presets[r.id]?[presets[r.id],[0,57],[-68,23],[45,-49],[51,62],[0,-62],[68,-39]]:[[0,-22],[0,22],[22,0],[-22,0],[23,22],[-23,-22],[-25,23],[24,-25],[0,-44],[0,44],[49,0],[-49,0]];
    if(!compact){
@@ -2028,7 +2038,8 @@ function texture(){
  }
 }
 window.hills={
- blocksLabel:(x,y,wide)=>badgeHits.some(b=>x+wide>b.x-4&&x-wide<b.x+b.w+4&&y>b.y-18&&y<b.y+b.h+18)||
+ blocksLabel:(x,y,wide)=>mapControls.some(b=>x+wide>b.left-4&&x-wide<b.right+4&&y>b.top-17&&y<b.bottom+17)||
+  badgeHits.some(b=>x+wide>b.x-4&&x-wide<b.x+b.w+4&&y>b.y-18&&y<b.y+b.h+18)||
   points.some(p=>p.path.some(a=>Math.abs(a[0]-x)<wide+7&&Math.abs(a[1]-y)<21)),
  stand,draw:paintMap,active:()=>!!course,refit:()=>{if(stand.active)stand.resize();else if(course)focus(course,true)},leave:()=>{list();$('#roadinfo').hidden=true},dismiss:closeAll,
  click:e=>{const r=nearRoute(e);if(!r)return false;if(!course)open(r);else {const z=hit(e);if(z)showRoad(e)}return true},
@@ -2532,33 +2543,33 @@ body.failed #fallback{top:var(--cap);height:calc(100dvh - var(--cap));padding:10
  body.detailView #searchbox{display:none}
 }
 @media(max-width:729px){
- :root{--p:9px;--cap:92px;--mobileTray:clamp(258px,38.5dvh,438px);--bottom:calc(53px + env(safe-area-inset-bottom));--below:calc(var(--cap) + 8px);--mobileEdge:calc(var(--mobileTray) + var(--bottom) + 6px)}
- #dawn{height:var(--cap);padding:9px 12px;display:grid;grid-template-columns:31px auto 1fr;grid-template-rows:34px 1fr;column-gap:5px;row-gap:3px}
+ :root{--p:8px;--cap:60px;--mobileTray:clamp(172px,26dvh,250px);--bottom:calc(45px + env(safe-area-inset-bottom));--below:calc(var(--cap) + 6px);--mobileEdge:calc(var(--mobileTray) + var(--bottom) + 5px)}
+ #dawn{height:var(--cap);padding:4px 10px;display:grid;grid-template-columns:23px auto 1fr;grid-template-rows:28px 1fr;column-gap:4px;row-gap:1px}
  #dawn h1{display:contents;white-space:nowrap}
- #dawn .ridge{grid-column:1;grid-row:1;width:30px}
- #dawn h1 span{grid-column:2;grid-row:1;font-size:clamp(17px,4.9vw,22px);letter-spacing:-.04em}
- #dawn h1 strong{grid-column:1/-1;grid-row:2;font-size:clamp(18px,5.8vw,29px);letter-spacing:-.04em;align-self:center}
- #dawn h1 em{grid-column:3;grid-row:2;justify-self:end;align-self:center;font-size:clamp(12px,3.6vw,17px);margin:0}
+ #dawn .ridge{grid-column:1;grid-row:1;width:23px}
+ #dawn h1 span{grid-column:2;grid-row:1;font-size:15px;letter-spacing:-.04em}
+ #dawn h1 strong{grid-column:1/-1;grid-row:2;font-size:clamp(16px,4.5vw,18px);letter-spacing:-.04em;align-self:center}
+ #dawn h1 em{grid-column:3;grid-row:2;justify-self:end;align-self:center;font-size:12px;margin:0}
  #dawn nav{grid-column:3;grid-row:1;gap:5px;margin-left:auto}
- #dawn nav>*{gap:4px;height:31px;padding:0 8px;font-size:12px;border-radius:8px}
+ #dawn nav>*{gap:4px;height:27px;padding:0 7px;font-size:11px;border-radius:7px}
  #dawn nav svg{width:15px;height:15px}#dawn nav .diag{display:none}
- #searchbox{left:var(--p);top:var(--below);width:calc(100% - 178px)}
- #searchbox input{font-size:14px}#searchbox .search{height:35px;padding:0 10px;gap:5px;border-radius:10px}
+ #searchbox{left:var(--p);top:var(--below);width:calc(100% - 166px)}
+ #searchbox input{font-size:13px}#searchbox .search{height:33px;padding:0 9px;gap:4px;border-radius:9px}
  #searchbox #results{width:calc(100vw - 18px);max-height:calc(100dvh - 154px)}
  .tools{gap:4px;right:var(--p);top:var(--below)}
- .tools button.panel,.tools button.panel.single{height:35px;width:35px;border-radius:10px;padding:0}
+ .tools button.panel,.tools button.panel.single{height:33px;width:33px;border-radius:9px;padding:0}
  .tools svg{height:18px;width:18px}
  #layers,#about{top:calc(var(--below) + 40px);right:10px;max-height:calc(100dvh - var(--cap) - 67px)}
- #overlayBtns{top:calc(var(--cap) + 50px);left:var(--p);gap:4px}
- #overlayBtns button{height:30px;font-size:12px;border-radius:8px;padding:0 8px}
- #compass{top:calc(var(--cap) + 79px);right:var(--p);width:36px;height:40px}
+ #overlayBtns{top:calc(var(--cap) + 45px);left:var(--p);gap:4px}
+ #overlayBtns button{height:28px;font-size:11px;border-radius:8px;padding:0 7px}
+ #compass{top:calc(var(--cap) + 74px);right:var(--p);width:36px;height:40px}
  #compass #dial{scale:.85}
- #legend,#legend.min{top:calc(var(--cap) + 50px);right:9px;bottom:auto;padding:7px 8px;max-height:calc(100dvh - var(--cap) - var(--mobileEdge) - 53px)}
+ #legend,#legend.min{top:calc(var(--cap) + 45px);right:var(--p);bottom:auto;padding:6px 8px;max-height:calc(100dvh - var(--cap) - var(--mobileEdge) - 48px)}
  #legend b,#legend #legendbtn{font-size:11px}#legend.min b{font-size:0}
  #legend.min b:before{content:'범례';font-size:11px}#legend.min #legendbtn{margin-left:3px}
  #legend:not(.min){z-index:9;max-width:155px}
  #runner,#card,#runner.oneHill{top:auto;bottom:var(--bottom);left:var(--p);width:calc(100% - 2 * var(--p));height:var(--mobileTray);max-height:var(--mobileTray);border-radius:15px}
- #runner{padding:0 13px 16px;scrollbar-gutter:auto}#runner .headr{padding:10px 4px 7px;top:0;margin-top:0}
+ #runner{padding:0 10px 12px;scrollbar-gutter:auto}#runner .headr{padding:6px 4px 3px;top:0;margin-top:0}
  #runner .filter{margin:8px 0 0}#runner .filter button{min-height:30px;padding:6px 0;font-size:13px}
  #runner .topper h2{font-size:20px}#runner .topper h2 small{font-size:13px}
  #runner #allTable,#runner #shortlist{font-size:12.5px;padding:7px 8px}#runner .course{min-height:63px;padding:11px 2px;gap:6px}
@@ -2584,7 +2595,7 @@ body.failed #fallback{top:var(--cap);height:calc(100dvh - var(--cap));padding:10
 @media(max-width:389px){
  #runner .filter button{font-size:12px}#runner .topper h2{font-size:18px}
  #dawn nav>*{padding:0 7px}#dawn #sources svg{display:none}
- #dawn h1 strong{font-size:5.6vw}#dawn h1 em{font-size:3.3vw}
+ #dawn h1 em{font-size:11px}
  #overlayBtns button{font-size:11px;padding:0 6px}
  #runner .accessline{font-size:11.8px}#runner .courseTitle h2{font-size:19px}
  #runner .selects select{padding:6px 2px;font-size:12px}
@@ -2599,8 +2610,7 @@ body.failed #fallback{top:var(--cap);height:calc(100dvh - var(--cap));padding:10
  #runner .effrow{font-size:11.5px}#runner .tiny{font-size:12px}
 }
 @media(max-width:729px) and (max-height:735px){
- :root{--cap:78px;--mobileTray:37.8dvh;--bottom:46px;--below:calc(var(--cap) + 5px)}
- #dawn{padding:5px 10px;row-gap:0}
+ :root{--cap:58px}
  #runner .headr{padding-top:7px}#runner .backRail{padding:7px 0}#runner #backlist{min-height:40px}
  #runner .values{padding:8px 2px}
  #runner .accessline{margin:4px 0 6px}#runner .course{min-height:56px;padding:8px 2px}
@@ -2610,9 +2620,10 @@ body.failed #fallback{top:var(--cap);height:calc(100dvh - var(--cap));padding:10
  #switch{bottom:3px}
 }
 @media(max-width:729px) and (max-height:620px){
- :root{--mobileTray:35dvh;--cap:70px}
+ :root{--cap:55px}
  #runner .headr{position:static}#runner .backRail{padding:6px 0}
- #dawn{padding:3px 10px}#dawn h1 strong{font-size:19px}
+ #dawn{padding:3px 10px}
+ #compass{top:calc(var(--cap) + 42px)}
  #runner .values{padding:7px 2px}
  #runner .courseTitle h2{font-size:18px}#runner .accessline{font-size:11px}
  #runner #backlist{min-height:36px;font-size:16px}
@@ -2813,9 +2824,6 @@ body.runningView #roadinfo{display:none}
  :is(#runner,#fallback #fbtray) .begins svg{display:none}
  :is(#runner,#fallback #fbtray) .begins button span{font-size:10.5px}
 }
-@media(max-width:729px) and (min-height:736px){
- body.detailView{--mobileTray:clamp(325px,38.5dvh,438px);--mobileEdge:calc(var(--mobileTray) + var(--bottom) + 6px)}
-}
 @media(max-width:729px) and (max-height:735px){
  :is(#runner,#fallback #fbtray) .begins button{height:41px}
 }
@@ -2941,7 +2949,6 @@ body.runningView #roadinfo{display:none}
  #runner .distanceCard .courseMeta{display:none!important}
  #runner .distanceCard .course .courseMetrics{margin-block:0;padding-block:4px}
  #runner .distanceCard .course{padding-block:7px 6px;gap:5px}
- #runner .distanceCard .planButton{padding-block:8px!important;margin-top:4px!important}
  #runner .distanceCard .pickLength{margin-bottom:4px}
  #runner .distanceCard .pickLength button{min-height:32px}
  #allHillTable td:first-child button{width:92px;justify-content:start;line-height:1.35}
@@ -3069,5 +3076,118 @@ body.runningView #roadinfo{display:none}
 #runner .cardNumbers>.slopeCompare.discrep{color:#794312}
 #runner .pinnedPlan .planButton:focus-visible{outline-color:#07524c}
 
+#runner .hillHeader{display:contents}
+/* Keep the map open above the scrollable course sheet on phones. */
+@media(max-width:729px),(pointer:coarse) and (max-height:540px){
+ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ #runner .topper h2{font-size:16px}
+ #runner .topper h2 small{font-size:11.5px}
+ #runner #shortlist,#runner #allTable{font-size:11.5px;padding:6px}
+ :is(#runner,#fallback #fbtray) .trainBar{margin-top:4px;padding:3px}
+ :is(#runner,#fallback #fbtray) .trainBar .courseTab{padding:6px 1px;font-size:clamp(11px,3vw,12px)}
+ :is(#runner,#fallback #fbtray) .ruleRow{margin-top:3px}
+ :is(#runner,#fallback #fbtray) .ruleRow .shortRule{font-size:11.5px}
+ #runner .distanceCard{margin:5px 0;padding-inline:8px;border-radius:11px}
+ #runner .distanceCard .course.cardTitle{padding:5px 0 2px}
+ #runner .distanceCard .course.cardNumbers .courseMetrics{padding-block:3px}
+ #runner .course b,#fallback .flatName{font-size:14px}
+ #runner .course .courseName{gap:5px}
+ #runner .round{width:23px;height:23px;font-size:11.5px}
+ #runner .distanceCard .course.cardNumbers{padding:3px 0}
+ :is(#runner .course,#fallback #fbtray) .courseMetrics small,:is(#runner,#fallback) .values small{font-size:11px}
+ :is(#runner .course,#fallback #fbtray) .courseMetrics strong,:is(#runner,#fallback) .values strong{font-size:clamp(17px,5cqi,19px);margin-top:1px}
+ #runner .distanceCard .slopeCompare.discrep,#runner .distanceCard .slopeCompare b,#runner .routeTags{font-size:11px}
+ #runner.oneHill{scroll-padding-top:50px}
+ #runner.oneHill .hillHeader{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5;background:var(--card);padding:6px 0}
+ #runner.oneHill .backRail{padding:0;position:static;flex:none}
+ #runner.oneHill #backlist span span{display:none}
+ #runner.oneHill .courseTitle{flex:1;gap:4px;margin:0}
+ :is(#runner,#fallback #fbtray).oneHill #backlist,#fallback #fbtray #fbBack{font-size:13px;min-height:31px;gap:6px}
+ #runner.oneHill #backlist{padding:0 7px;gap:3px}
+ #runner.oneHill #backlist svg{width:16px;height:16px}
+ #runner .courseTitle h2{font-size:clamp(13px,3.85vw,16px);gap:5px}
+ #runner #focusR{font-size:11.5px}
+ #runner .lengths{flex-wrap:wrap;gap:3px}
+ #runner .lengths button{font-size:12px;flex:1 0 42px}
+ #runner .actions button,#runner .actions a{font-size:12.5px;padding:8px 4px;min-height:36px}
+ :is(#runner,#fallback #fbtray) .summaryBox>.slopeCompare{font-size:12px;padding:6px 8px}
+ :is(#runner,#fallback #fbtray) .summaryBox>.slopeCompare b{font-size:11.5px}
+ #runner .pinnedPlan{position:static;padding:0}
+ #runner.oneHill .summaryBox{margin-top:9px}
+ :is(#runner,#fallback #fbtray) :is(.pinnedPlan,.distanceCard) button.planButton,
+ :is(#runner,#fallback #fbtray) button.planButton{font-size:13px;min-height:35px;padding:5px 9px;gap:5px;border-radius:8px}
+ :is(#runner,#fallback #fbtray) :is(.pinnedPlan,.distanceCard) button.planButton b,
+ :is(#runner,#fallback #fbtray) button.planButton b{font-size:14px}
+ :is(#runner,#fallback #fbtray) button.planButton i{font-size:18px}
+ :is(#runner,#fallback #fbtray) .sim{margin:0 0 4px;padding:5px 6px;border-radius:10px}
+ :is(#runner,#fallback #fbtray) .begins button{height:38px;gap:2px;font-size:12px}
+ :is(#runner,#fallback #fbtray) .begins button span{font-size:11px}
+ :is(#runner,#fallback #fbtray) .playrow{margin:4px 0 0;gap:5px}
+ :is(#runner,#fallback #fbtray) .playrow select{font-size:12.5px;height:25px}
+ :is(#runner,#fallback #fbtray) #playRun{font-size:13.5px;min-height:38px}
+ :is(#runner,#fallback #fbtray) #playRun svg{width:15px;height:15px}
+ :is(#runner,#fallback #fbtray) .timeRow{font-size:11px}
+ #sessionPlan h2{font-size:18px}
+ #sessionPlan .planBody,#sessionPlan .planCaution,#sessionPlan .planRoad,#sessionPlan .baaSteps li{font-size:14px}
+ #sessionPlan .planWork strong{font-size:20px}
+ .runningView #navCue{gap:6px;padding:6px 9px;min-width:0}
+ #cueRun{font-size:14px}
+ #stageRun{font-size:11px}
+ #cueIcon{width:29px;height:29px}
+ #cueIcon svg{width:20px;height:20px}
+ #pins .pin,#pins .pin strong{font-size:11px}
+ #pins .pin{padding:5px 6px;gap:3px;border-radius:7px}
+}
+@media(max-width:729px){
+ #switch,body.detailView #startViews{width:calc(100% - 2 * var(--p));bottom:calc(4px + env(safe-area-inset-bottom));padding:2px}
+ #switch button,#startViews button{font-size:11.5px;height:31px;gap:3px;padding-inline:2px}
+ .runningView #navCue{top:calc(var(--cap) + 78px)}
+ #fallback #fbtray{max-height:32dvh;font-size:14px}
+}
+@media(max-width:729px) and (max-height:620px){
+ .runningView #navCue{top:calc(var(--cap) + 45px)}
+}
+@media(max-width:355px){
+ #searchbox .search{padding:0 5px;gap:2px}
+ #searchbox input{font-size:12px}
+ #runner.oneHill .hillHeader{gap:5px}
+}
+@media(min-width:540px) and (max-width:729px) and (max-height:480px){
+ :root{--cap:42px;--width:244px;--listTop:calc(var(--below) + 38px);--mobileEdge:var(--bottom)}
+ #dawn{display:flex;gap:5px}
+ #dawn h1{display:flex;gap:4px}
+ #dawn h1 strong,#dawn h1 span{font-size:14px}
+ #dawn h1 em{display:none}
+ #searchbox{width:var(--width)}
+ body.detailView #searchbox{display:none}
+ #runner,#card,#runner.oneHill{top:var(--listTop);bottom:6px;height:auto;max-height:none;width:var(--width)}
+ #runner.oneHill{top:var(--below)}
+ #runner .courseTitle h2{font-size:13px}
+ #runner .course .profile,.autoRow svg,:is(#runner,#fallback #fbtray) .begins svg{display:none}
+ #runner .topper h2{font-size:14px}
+ #runner #shortlist,#runner #allTable{padding:5px 3px;font-size:11px}
+ :is(#runner,#fallback #fbtray) .trainBar .courseTab{font-size:10px}
+ :is(#runner,#fallback #fbtray) .begins button{font-size:11px;padding:0}
+ :is(#runner,#fallback #fbtray) .begins button span{font-size:10px}
+ #switch,body.detailView #startViews{width:calc(100% - var(--width) - 3 * var(--p));left:calc(50% + (var(--width) + var(--p))/2)}
+ footer,.runningView #navCue{left:calc(var(--width) + 2 * var(--p))}
+}
+@media(min-width:730px) and (max-height:540px) and (pointer:coarse){
+ :root{--cap:46px;--p:8px;--width:clamp(262px,31vw,295px);--listTop:calc(var(--below) + 40px)}
+ #dawn h1{font-size:17px}
+ #dawn .ridge{width:28px}
+ #dawn nav>*{height:30px;font-size:11px}
+ #searchbox .search{height:34px}
+ #runner{padding-inline:9px}
+ #runner .headr{padding:6px 4px 4px}
+ #runner .courseTitle h2{font-size:14px}
+ #runner .course .profile{display:none}
+ .autoRow,.autoRow span,.autoRow button{gap:3px}
+ .autoRow svg{display:none}
+ :is(#runner,#fallback #fbtray) #autoRun{font-size:11px}
+ :is(#runner,#fallback #fbtray) .trainBar .courseTab{font-size:10.5px}
+ :is(#runner,#fallback #fbtray) .begins svg{display:none}
+ :is(#runner,#fallback #fbtray) .begins button span{font-size:10px}
+}
 
 </style></body></html>
