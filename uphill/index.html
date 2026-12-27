@@ -327,18 +327,18 @@ footer{left:14px;bottom:calc(37dvh + 64px);font-size:9px}.bottom{right:10px;bott
 <div id="legend" class="panel"><button id="legendbtn" aria-label="범례 접기 또는 펼치기">접기</button><b id="keytitle">길 구분</b><div id="slopekey" hidden></div><div id="roadkey">
 <span><i style="background:#475565"></i>차도·진입로</span><span><i style="background:#ffb832"></i>인도·보행로</span><span><i style="background:#00aca5"></i>보행·자전거 겸용</span><span><i style="background:#cc3578"></i>자전거도로 · 보행 미확인</span><span><i class="stair"></i>계단</span><span><i style="background:#997855"></i>산책·작업로</span><span><i style="background:#7b6baa"></i>보행 제한·미확인</span><span><i class="stair" style="background:repeating-linear-gradient(90deg,#fff 0 2px,#4f606a 2px 4px)"></i>횡단 구간</span><span class="muted">실선은 보행 코스<br>점선은 차도·산길 참고<br>주황 점은 교차 지점</span></div></div>
 <div id="roadinfo" class="panel" hidden></div></div>
-<canvas id="model" aria-label="KAIST 대전 본원 3차원 캠퍼스. 드래그로 회전하고 휠로 확대할 수 있습니다."></canvas>
+<canvas id="model" aria-label="KAIST 대전 본원 3차원 캠퍼스. 한 손가락으로 이동하고 두 손가락을 비틀어 회전하거나 벌리고 모아 확대·축소하세요. 마우스는 왼쪽 버튼으로 회전하고 오른쪽 버튼으로 이동합니다."></canvas>
 <div id="progress" role="status"><i></i><b>KAIST 대전 본원</b><span id="statusText">업힐 20곳을 지도에 불러오고 있습니다</span></div>
 <style>
 body.failed #fallback{position:fixed;inset:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;width:100%;padding:12px 14px;overflow:auto;background:#f2f5ef;pointer-events:auto;text-align:left;font-family:'Malgun Gothic',sans-serif}
 #fallback .fbtitle{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-#fallback #fbmap{display:block;position:relative;max-width:100%;width:100%;height:100%;min-height:225px;background:#e8efe9;border-radius:12px;flex:1;touch-action:pan-y}
+#fallback #fbmap{display:block;position:relative;max-width:100%;width:100%;height:100%;min-height:225px;background:#e8efe9;border-radius:12px;flex:1;touch-action:none}
 #fallback #fbtray{max-height:40vh;overflow:auto;background:#fff;padding:14px 16px;border-radius:12px;color:#153b46;font-size:14px;line-height:1.65}
 #fallback .fbtitle button,#fallback #fbtray button{font-size:13px;font-weight:650;color:#fff;padding:8px 12px;background:#163f50;border-radius:8px}
 #fallback #fbtray button{margin:4px 8px 4px 0}
 #fallback #fbtray p{font-size:12px;line-height:1.65;color:#3e575e;margin:6px 0;text-align:left}
 </style>
-<div id="fallback" hidden><div class="fbtitle"><strong>대전 본원 · 평면 지도</strong><button id="allFlat">전체 20곳 비교</button></div><canvas id="fbmap"></canvas><div id="fbtray"></div></div>
+<div id="fallback" hidden><div class="fbtitle"><strong>대전 본원 · 평면 지도</strong><button id="allFlat">전체 20곳 비교</button></div><canvas id="fbmap" aria-label="캠퍼스 평면 지도. 한 손가락으로 이동하고 두 손가락으로 회전하거나 확대·축소하세요."></canvas><div id="fbtray"></div></div>
 
 <svg style="display:none" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="find" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></symbol>
@@ -393,8 +393,9 @@ body.failed #fallback{position:fixed;inset:0;display:flex;flex-direction:column;
  <h3>표고 출처와 한계</h3>
  <p>01은 양 끝을 통과한 오르막 GPX 13회의 평균입니다. 145m 구간은 같은 200m 기록의 앞부분입니다. GPX는 각 관측점의 상승분을 합산했으며 복귀 순하강과 차이가 있습니다. 나머지는 국토환경성평가지도의 경사·방향·표고 등급과 주변 GEDI 관측 33점을 이용해 복원한 지형으로 약 5m마다 계산한 추정치입니다. 국토지리정보원 5m DEM 원본은 적용되지 않았습니다. 굵은 실선은 해당 구간의 주자료, 얇은 점선은 비교용 30m FABDEM입니다. 새로 계산한 06의 200·350·400·500m와 70·71·73·74번은 비교용 고도 자료가 없어 실선만 표시합니다. 건물·옹벽·경사면과 노면이 다를 수 있습니다. 도로의 경사율과 가장 가파른 방향의 지면 경사각(°)은 다릅니다.</p>
  <p>주황색 점선은 차도 중심선, 갈색 점선은 산길과 산책로입니다. 선택한 경로는 가독성을 위해 나무와 건물 앞으로 표시합니다. GPX 저장은 보행로와 단거리 코스의 경로만 내보내며 시각, 건강정보나 추정 고도는 넣지 않습니다. 현장 통제, 감속 공간, 합류와 차량 우선 확인이 필요합니다.</p>
- <h3>가상 러닝</h3><p>코스를 고르면 E17 대운동장 트랙에서 업힐 출발선까지 파란 점선을 따라 직선으로 비행합니다. 도착한 뒤 ‘업힐 출발’을 눌러야 달리기 시작합니다. ‘업힐부터’는 비행을 건너뛰고 ‘트랙부터’는 비행을 다시 시작합니다. 목록에서 ‘선택 시 자동 비행’을 끄면 바로 출발선에서 대기합니다.</p><p>‘런으로 이동’을 선택하면 트랙에서 출발선까지 청록색 경로를 따라 달립니다. 비행 시간과 거리는 러닝에 포함되지 않습니다. 트랙에서 광장까지 약 23m는 추정 구간입니다. 접근 경로는 교내 차도와 도로변 인도를 우선합니다. 차도에서 떨어진 출발선은 마지막 구간만 보행로나 포장 산길로 연결합니다. </p><p>기본 페이스는 6분/km입니다. ‘런으로 이동’은 20배속, 업힐은 5배속으로 시작합니다. 구간별로 배속을 따로 설정할 수 있습니다. 러닝 배속을 1×로 바꾸면 실제 페이스로 진행합니다. 남은 시간은 설정한 페이스로 계산합니다. 진행 막대를 움직여 원하는 위치를 볼 수 있습니다. 휠·두 손가락·− 버튼으로 러너 눈높이 1.65m에서 상공까지 올라가세요. 드래그해 둘러보거나 ‘러너 시점’으로 진행 방향을 다시 볼 수 있습니다.</p><p>길 위의 화살표와 색 띠는 진행 방향 안내용입니다. 도로의 실제 폭과 노면, 보도 유무나 가시거리를 보장하지 않습니다. 차도 중심선은 가상 주행과 경사 비교용입니다. 실제 러닝은 통행 가능한 인도를 이용하세요.</p><h3>지도 조작</h3>
-<p>마우스로 끌어 회전하고 휠로 확대하세요. 오른쪽 버튼으로 끌면 시점을 옮길 수 있습니다. 터치 화면에서는 두 손가락으로 확대하거나 이동합니다.</p>
+ <h3>가상 러닝</h3><p>코스를 고르면 E17 대운동장 트랙에서 업힐 출발선까지 파란 점선을 따라 직선으로 비행합니다. 비행이 끝나면 북쪽을 위로 맞추고 업힐 출발선부터 도착점까지 한눈에 보이도록 지도를 축소합니다. ‘업힐 출발’을 눌러야 달리기 시작합니다. ‘업힐부터’는 비행을 건너뛰고 ‘트랙부터’는 비행을 다시 시작합니다. 목록에서 ‘선택 시 자동 비행’을 끄면 바로 출발선에서 대기합니다.</p><p>‘런으로 이동’을 선택하면 트랙에서 출발선까지 청록색 경로를 따라 달립니다. 비행 시간과 거리는 러닝에 포함되지 않습니다. 트랙에서 광장까지 약 23m는 추정 구간입니다. 접근 경로는 교내 차도와 도로변 인도를 우선합니다. 차도에서 떨어진 출발선은 마지막 구간만 보행로나 포장 산길로 연결합니다. </p><p>기본 페이스는 6분/km입니다. ‘런으로 이동’은 20배속, 업힐은 5배속으로 시작합니다. 구간별로 배속을 따로 설정할 수 있습니다. 러닝 배속을 1×로 바꾸면 실제 페이스로 진행합니다. 남은 시간은 설정한 페이스로 계산합니다. 진행 막대를 움직여 원하는 위치를 볼 수 있습니다. 휠·두 손가락·− 버튼으로 러너 눈높이 1.65m에서 상공까지 올라가세요. ‘러너 시점’을 누르면 진행 방향을 다시 볼 수 있습니다.</p><p>길 위의 화살표와 색 띠는 진행 방향 안내용입니다. 도로의 실제 폭과 노면, 보도 유무나 가시거리를 보장하지 않습니다. 차도 중심선은 가상 주행과 경사 비교용입니다. 실제 러닝은 통행 가능한 인도를 이용하세요.</p><h3>지도 조작</h3>
+<p>한 손가락으로 지도를 끌어 이동하세요. 두 손가락을 비틀면 회전하고, 벌리거나 모으면 확대·축소됩니다. 나침반을 누르면 북쪽이 위로 옵니다.</p>
+<p>마우스는 왼쪽 버튼으로 끌어 회전하고 휠로 확대·축소하세요. 전체 지도에서는 오른쪽 버튼으로 끌어 이동할 수 있습니다.</p>
 <p>건물을 누르면 층수의 출처와 모형의 추정 높이가 표시됩니다. <b>/</b> 키로 검색하고 <b>Home</b> 키로 전체를 봅니다. 축척 막대는 화면 가로 방향 기준입니다.</p>
 <h3>모형의 범위와 정확도</h3><p>대전 유성구 대학로 291 본원 약 1.14 ㎢를 같은 가로·세로·높이 축척으로 만들었습니다. 공개 지도에 표시된 170개 건물·구조물과 공사 부지에서 외곽을 추정한 2개 동을 담았습니다. 화면에 보이는 건물 높이와 지면 높이는 모두 추정값입니다.</p>
 <p>2026년 12월 23일에 수집한 여러 시점의 자료를 조합했습니다. 층고, 외장, 옥상 설비, 수목과 일부 건물의 형태는 추정했습니다. ‘신축·증축 추정’에는 E14-1, E11 증축부, E23, E6-7, N29가 포함됩니다. 준공 여부와 최신 외곽선은 현장과 다를 수 있습니다.</p>
@@ -597,6 +598,60 @@ window.saveHillTrack=function(r){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([xml],{type:'application/gpx+xml'}));a.download='KAIST_'+r.id+'_'+distTxt(r)+'.gpx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 };
 
+// Native pointer capture lets a gesture start over a label and finish on the map.
+// Use a small twist dead zone to ignore finger jitter while pinching.
+window.bindMapGestures=function(layers,{begin=()=>{},end=()=>{},move,mouseEnabled=()=>false,mouseDrag}){
+ const pointers=new Map();
+ let dragged=false,twist=0;
+ function pair(){
+  const [a,b]=pointers.values(),x=b.x-a.x,y=b.y-a.y;
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,angle:Math.atan2(y,x),dist:Math.hypot(x,y)}
+ }
+ function rotation(t){return Math.sign(t)*Math.max(0,Math.abs(t)-.07)*.65}
+ function endPointer(e){
+  if(!pointers.delete(e.pointerId))return;
+  twist=0;
+  if(!pointers.size)end();
+  // The original canvas tap handler must never pick a building after a gesture.
+  if(dragged&&e.type==='pointerup')e.stopImmediatePropagation()
+ }
+ for(const layer of layers){
+  layer.addEventListener('pointerdown',e=>{
+   if(!pointers.size)dragged=false;
+   if(e.pointerType!=='touch'&&!mouseEnabled())return;
+   if(!pointers.size)begin();else dragged=true;
+   twist=0;
+   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});
+   (e.target.closest('button')||layer).setPointerCapture(e.pointerId)
+  },true);
+  layer.addEventListener('pointermove',e=>{
+   const s=pointers.get(e.pointerId);
+   if(!s)return;
+   if(!dragged&&Math.hypot(e.clientX-s.x0,e.clientY-s.y0)<5)return;
+   dragged=true;
+   const two=pointers.size===2,before=two?pair():{x:s.x,y:s.y};
+   s.x=e.clientX;s.y=e.clientY;
+   if(pointers.size>2)return;
+   if(two){
+    const after=pair();
+    if(Math.min(before.dist,after.dist)<16){twist=0;return}
+    const diff=after.angle-before.angle,delta=Math.atan2(Math.sin(diff),Math.cos(diff)),prev=rotation(twist);
+    if(Math.abs(delta)>Math.PI/2){twist=0;return}
+    twist+=delta;
+    move(before,after,rotation(twist)-prev,after.dist/before.dist,true)
+   }else if(e.pointerType==='touch')move(before,s,0,1,false);
+   else mouseDrag(s.x-before.x,s.y-before.y)
+  },true);
+  for(const evt of ['pointerup','pointercancel','lostpointercapture'])layer.addEventListener(evt,endPointer,true);
+  layer.addEventListener('click',e=>{
+   if(dragged&&e.detail){e.preventDefault();e.stopPropagation()}
+  },true);
+ }
+ function cancel(){pointers.clear();twist=0;end()}
+ window.addEventListener('blur',cancel);
+ return cancel
+};
+
 // One clock and one distance model for the 3D and canvas maps.
 window.makeHillRunner=function({draw,follow,markAt,resetView,stopFlight,animating}){
 const $=s=>document.querySelector(s);
@@ -612,6 +667,7 @@ function pointAt(arr,s){
 }
 // Distances are planar metres in the same campus frame as the course lines.
 // Keep the access leg separate so an unverified gap is never joined by a line.
+const flightArrival=.8;
 const routing=JSON.parse($('#accessData').textContent);
 const itineraries=new WeakMap();
 function itinerary(r){
@@ -629,7 +685,8 @@ function itinerary(r){
  const reverse=!data.gap&&Math.cos(departure-approach)<-.84;
  // A flyover has only two endpoints. It never uses road geometry or running time.
  const origin=points[0],length=Math.hypot(b[0]-origin[0],b[1]-origin[1]);
- const air={mode:'flight',color:'#116cb3',a:length,seconds:3.4+length/470,
+ // Slow the flight itself to 5/8 speed, then pull back over the last fifth.
+ const air={mode:'flight',color:'#116cb3',a:length,seconds:2*(3.4+length/470),
   points:[origin,[b[0],b[1],b[2],length]]};
  const path={points,a:s,gap:data.gap,estimate:s+data.gap,parts,streets,air,endM:data.endM,reverse,mode:'access',color:'#008c83'};
  itineraries.set(r,path);return path
@@ -740,7 +797,7 @@ function clockText(sec){
   ui={play:$('#playRun'),progress:$('#distanceRun'),time:$('#timeRun'),label:$('#legLabel'),stage:$('#stageRun'),hint:$('#cueRun'),glyph:$('#cueIcon'),note:$('#noteRun'),field:$('#fromField'),hill:$('#fromHill')};
   ui.eta=$('#approachTime');ui.play.onclick=toggle;
   ui.road=$('#approachRun');ui.rate=$('#runRate');
-  ui.field.onclick=()=>restart('fly');ui.hill.onclick=()=>restart('hill');
+  ui.field.onclick=()=>restart('fly');ui.hill.onclick=()=>restart('hill',mode==='fly');
   ui.road.onclick=()=>restart('run');
   $('#runPace').onchange=e=>{step(performance.now());pace=Number(e.target.value);output()};
   ui.rate.onchange=e=>{
@@ -768,15 +825,15 @@ function clockText(sec){
   const pin=leg===lead?null:Math.round(at/r.a*(r.elev.length-1));
   markAt(pin)
  }
- function restart(next){
+ function restart(next,landed=false){
   if(!active)return;
-  choose(next);markAt(next==='hill'?0:null);output();resetView(r);draw()
+  choose(next);markAt(next==='hill'?0:null);output();resetView(r,landed);draw()
  }
  function flyTo(t){
-  if(t>=1){restart('hill');return}
+  if(t>=1){restart('hill',true);return}
   // Ease in and out along one straight segment, with a brief view of E17.
   phase=clamp(t,0,1);
-  const u=clamp((phase-.07)/.93,0,1);
+  const u=clamp((phase/flightArrival-.07)/.93,0,1);
   at=lead.air.a*u*u*(3-2*u);
   follow(false,0);output()
  }
@@ -839,10 +896,11 @@ function clockText(sec){
   if(ui.progress.getAttribute('aria-valuetext')!==pos)ui.progress.setAttribute('aria-valuetext',pos);
   if(ui.eta)set(ui.eta,'약 '+eta(lead.estimate*pace/1000));
   if(flying){
-   set(ui.label,'출발선으로 비행  '+pos);
+   const message=phase<flightArrival?'출발선으로 비행':'전체 경로 보기';
+   set(ui.label,message+'  '+pos);
    set(ui.time,clockText(phase*leg.seconds)+' / '+clockText(leg.seconds));
    if(ui.glyph.dataset.k!=='fly'){ui.glyph.innerHTML=ico(arrows.fly[0]);ui.glyph.dataset.k='fly'}
-   set(ui.hint,playing?'출발선으로 비행 중':'비행 일시정지');
+   set(ui.hint,playing?(phase<flightArrival?'출발선으로 비행 중':message):'비행 일시정지');
    set(ui.stage,'E17 트랙 → 업힐 출발선');
    set(ui.note,'');ui.note.hidden=true;return
   }
@@ -886,7 +944,9 @@ function clockText(sec){
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&playing){playing=waiting=false;output();draw()}});
  return {setup,bind,controls,description,reset,step,seek,autoControl,bindAuto,estimate,measurements,pointAt,metres,track:routing.track,
   get route(){return leg},get lead(){return mode==='fly'?lead.air:lead},get at(){return at},get d(){return d},get total(){return total},get full(){return mode!=='hill'},
-  get flying(){return mode==='fly'},get phase(){return phase},skipFlight(){if(mode==='fly')restart('hill')},
+  get flying(){return mode==='fly'},skipFlight(){if(mode==='fly')restart('hill')},
+  get approachPhase(){return Math.min(1,phase/flightArrival)},
+  get pullback(){const t=clamp((phase-flightArrival)/(1-flightArrival),0,1);return t*t*(3-2*t)},
   get running(){return playing&&!waiting},get needsFrame(){return playing},get speed(){return rate()},get pace(){return pace},get done(){return d>=total},
   get legs(){return this.full?[this.lead,r]:[r]},
   get drawLegs(){return leg===lead?[r,lead]:this.legs}}
@@ -1101,7 +1161,11 @@ const run=window.makeHillRunner({
  draw,
  follow:(instant,dt)=>{if(stand.active)stand.sync(instant,dt)},
  markAt:pin=>{if(mark!==pin){mark=pin;chartDraw()}},
- resetView:r=>{if(!stand.active||run.flying)viewKind='bird';focus(r,true)},
+ resetView:(r,landed)=>{
+  if(landed)viewKind='all';
+  else if(!stand.active||run.flying)viewKind='bird';
+  focus(r,true)
+ },
  stopFlight:()=>{if(stand.active)stand.stop()},
  animating:()=>stand.animating
 });
@@ -1112,13 +1176,13 @@ const stand=(()=>{
  const fade=(t,a=0,b=1)=>{const x=clamp((t-a)/(b-a),0,1);return x*x*(3-2*x)};
  const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
  const up=1.65,birdZoom=.16,birdPitch=1.13;
- let aerialAz=0,landingAz=0;
+ let aerialAz=0,landingView=null;
  let active=false,yaw=0,pitch=0,zoom=1,home=null,flight=null,anchor=null,room,box,direction=0,current,terrain,terrainIndex;
  let roadTex,detailTex,surface,textureKey,sky,focusPx,progress=0;
  let targetZoom=1,lastFrame=0,yawDelta=0,tiltDelta=0,autoPitch=0,rise=0;
  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
- const pointers=new Map();
  const V=(x,y,z)=>new T.Vector3(x,y,z);
+ const panOffset=V(0,0,0);
  // Local planar barycentric interpolation of the rendered terrain, including
  // flattened areas near buildings; the profile's elevations are left untouched.
  function indexTerrain(){
@@ -1191,6 +1255,13 @@ const stand=(()=>{
   room=window.mapRoom();
   const {L,R,T:cap,B}=room,w=innerWidth,h=innerHeight,dx=w-L-R,dy=Math.max(82,h-cap-B);
   box={w,h,cx:(w+L-R)*.5,cy:(h+cap-B)*.5+(room.mob?Math.min(19,dy*.08):0),dx,dy};
+  if(run.flying){
+   // Align the perspective lens's offset centre with the final north-up map.
+   const dest=coursePose(current,false,false);
+   dest.at.x+=(box.cx-w/2)/dest.zoom;
+   dest.at.addScaledVector(V(0,Math.cos(dest.el),-Math.sin(dest.el)),(h/2-box.cy)/dest.zoom);
+   landingView=dest
+  }
  }
  function sceneSky(){
   const m=new T.ShaderMaterial({
@@ -1309,14 +1380,21 @@ const stand=(()=>{
   let f=1,loc=home.p;
   rise=Math.max(0,up*(Math.pow(Math.min(1,zoom),-2.45)-1));
   if(run.flying){
-   const u=run.phase,arc=reduce.matches?0:Math.sin(Math.PI*u)**2;
-   const turnToCourse=reduce.matches?1:fade(u,.31,1);
-   rise=Math.max(92,rise)+Math.min(220,run.route.a*.21)*arc;
-   yaw=direction+turn(direction,landingAz)*turnToCourse+yawDelta;
-   pitch=clamp(birdPitch+.24*arc+tiltDelta,.78,1.555);
-   const back=(rise+up)*Math.min(.65,.89/Math.tan(pitch));
-   loc=home.p.clone();loc.x+=Math.sin(yaw)*back;loc.z+=Math.cos(yaw)*back;loc.y+=rise;
-   focusPx=fovFocus;lens.near=rise*.035;lens.far=5400
+   // Keep north up instead of steering the camera through a turn on arrival.
+   const u=run.approachPhase,out=run.pullback;
+   const arc=reduce.matches?0:Math.sin(Math.PI*u)**2;
+   const height=Math.max(92,rise)+Math.min(220,run.route.a*.21)*arc;
+   yaw=turn(0,yawDelta)*(1-out);
+   pitch=mix(clamp(birdPitch+.24*arc+tiltDelta,.78,1.555),landingView.el,out);
+   // Match the final orthographic scale while pulling away from the start line.
+   // Even a short course should get a wider view at the end of the flight.
+   const scale=Math.max(fovFocus*Math.sin(pitch)/height,landingView.zoom*1.45*fade(u,.55,1));
+   focusPx=mix(fovFocus,Math.max(w,h)*8,out);
+   const range=focusPx/Math.exp(mix(Math.log(scale),Math.log(landingView.zoom),out));
+   rise=range*Math.sin(pitch);
+   loc=home.p.clone().lerp(landingView.at,out);
+   loc.addScaledVector(V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),range);
+   lens.near=range*.01;lens.far=range+5400;f=1-out
   }else if(flight&&viewKind==='bird'){
    const a=fade(progress),angle=flight.az+turn(flight.az,aerialAz)*a;
    const back=(rise+up)*.89/Math.tan(birdPitch);
@@ -1361,6 +1439,10 @@ const stand=(()=>{
     loc.x+=side*Math.cos(yaw);loc.z-=side*Math.sin(yaw)
    }
   }
+  if(panOffset.lengthSq()){
+   loc.addScaledVector(panOffset,run.flying?1-run.pullback:1);
+   if(rise<20)loc.y=Math.max(loc.y,terrainIndex(loc.x,loc.z,home.p.y-up)+up)
+  }
   lens.position.copy(loc);lens.rotation.set(-pitch,yaw,0,'YXZ');
   lens.fov=T.MathUtils.radToDeg(2*Math.atan(h*.5/focusPx));lens.setViewOffset(w,h,w/2-cx,h/2-cy,w,h);
   opacity(f);
@@ -1374,10 +1456,10 @@ const stand=(()=>{
  }
  function enter(r,instant=false){
   const was=active;
-  if(!was){travel(pose(),true);ctl.enabled=false}
+  if(!was){cancelGesture();travel(pose(),true);ctl.enabled=false}
   active=true;current=r;targetZoom=viewKind==='bird'?birdZoom:1;
   if(!was||instant||reduce.matches||run.flying)zoom=targetZoom;
-  if(run.flying)landingAz=runner(r,0).aerial;
+  panOffset.set(0,0,0);
   home=runner(run.route,run.at);yawDelta=tiltDelta=0;
   direction=home.az;aerialAz=home.aerial;pitch=autoPitch=home.el;yaw=direction;
   document.body.classList.add('runningView');measure();
@@ -1408,7 +1490,7 @@ const stand=(()=>{
  }
  function leave(){
   if(!active)return;
-  stop();pointers.clear();active=false;ctl.enabled=true;
+  stop();cancelGesture();active=false;ctl.enabled=true;
   if(surface)surface.visible=false;if(sky)sky.visible=false;scene.fog.density=0;
   document.body.classList.remove('runningView');
   // Leave a compatible aerial pose for the return flight.
@@ -1423,33 +1505,50 @@ const stand=(()=>{
   viewKind=targetZoom<.54?'bird':'start';stateButtons();
   tiltDelta=0;draw();return true
  }
- function north(){if(!active)return false;stop();yawDelta=-direction-turn(direction,aerialAz)*fade(rise,6,55);draw();return true}
- function pinDist(){const a=[...pointers.values()];return a.length<2?0:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
- // A drag or pinch can begin on a building name as well as the map.
- // An ordinary tap should still open that building.
- let dragged=false;
- const tagLayer=$('#labels');
- tagLayer.addEventListener('click',e=>{
-  if(active&&dragged&&e.detail){e.preventDefault();e.stopPropagation()}
- },true);
- for(const layer of [canvas,tagLayer]){
- layer.addEventListener('pointerdown',e=>{
-  if(!active)return;
-  dragged=pointers.size>0;
-  stop();pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});
-  (e.target.closest('.tag')||canvas).setPointerCapture(e.pointerId);hideMenus();$('#query').blur();$('#tip').hidden=true;draw()
- },true);
- layer.addEventListener('pointermove',e=>{
-  if(!active||!pointers.has(e.pointerId))return;
-  const prev=pinDist(),s=pointers.get(e.pointerId),dx=e.clientX-s.x,dy=e.clientY-s.y;
-  s.x=e.clientX;s.y=e.clientY;
-  if(Math.hypot(s.x-s.x0,s.y-s.y0)>5)dragged=true;
-  if(pointers.size>1){if(prev>4)magnify(pinDist()/prev);return}
-  yawDelta+=dx/Math.max(130,focusPx);tiltDelta=clamp(tiltDelta-dy/Math.max(130,focusPx),rise>10?-.35:-.86,1.02);draw()
- },true);
- for(const evt of ['pointerup','pointercancel','lostpointercapture'])layer.addEventListener(evt,e=>pointers.delete(e.pointerId),true);
- layer.addEventListener('wheel',e=>{if(active){e.preventDefault();magnify(Math.exp(clamp(-e.deltaY*.0016,-.32,.32)))}},{passive:false,capture:true});
+ function north(){if(!active)return false;stop();yawDelta=run.flying?0:-direction-turn(direction,aerialAz)*fade(rise,6,55);draw();return true}
+ // Touch uses the same gestures on the map, course labels and follow camera.
+ // Mouse input on the overview still belongs to OrbitControls.
+ ctl.rotateSpeed=.32;
+ function groundOffset(p,view){
+  // Keep the ground under the fingers fixed through a pinch or twist.
+  const x=(p.x-innerWidth/2)/view.zoom,z=(p.y-innerHeight/2)/(view.zoom*Math.max(.25,Math.sin(view.el)));
+  return V(x,0,z).applyAxisAngle(V(0,1,0),view.az)
  }
+ function touchMove(before,after,angle,factor,two){
+  if(!active){
+   const view=pose();
+   view.at.add(groundOffset(before,view));
+   view.az+=angle;view.zoom=clamp(view.zoom*factor,ctl.minZoom,ctl.maxZoom);
+   view.at.sub(groundOffset(after,view));place(view);return
+  }
+  if(two){
+   yawDelta+=angle;
+   if(Math.abs(factor-1)>.00001)magnify(factor)
+  }else{
+   const sin=Math.max(.25,Math.sin(pitch)),unit=(rise+up)/(Math.max(130,focusPx)*sin);
+   panOffset.add(V(before.x-after.x,0,(before.y-after.y)/sin).applyAxisAngle(V(0,1,0),yaw).multiplyScalar(unit))
+  }
+  draw()
+ }
+ const layers=[canvas,$('#labels'),pins];
+ const cancelGesture=window.bindMapGestures(layers,{
+  begin(){
+   if(active)stop();
+   else {ctl.enabled=false;ctl.dispatchEvent({type:'start'})}
+   hideMenus();$('#query').blur();$('#tip').hidden=true;draw()
+  },
+  end(){ctl.enabled=!active},
+  move:touchMove,
+  mouseEnabled:()=>active,
+  mouseDrag(dx,dy){
+   const sensitivity=.65/Math.max(130,focusPx);
+   yawDelta+=dx*sensitivity;
+   tiltDelta=clamp(tiltDelta-dy*sensitivity,rise>10?-.35:-.86,1.02);draw()
+  }
+ });
+ for(const layer of layers)layer.addEventListener('wheel',e=>{
+  if(active){e.preventDefault();magnify(Math.exp(clamp(-e.deltaY*.0016,-.32,.32)))}
+ },{passive:false,capture:true});
  canvas.addEventListener('dblclick',e=>{if(active){e.preventDefault();changeView('start')}});
 function labels(c,W,H,room){
   if(!show||flight)return;
@@ -1583,15 +1682,23 @@ function changeView(kind){
 $$('[data-look]').forEach(b=>b.onclick=()=>changeView(b.dataset.look));
 
 
-function orbitCourse(r,instant=false,plan=false){
- const a=run.full&&run.lead&&course===r?[...run.lead.points,...r.points]:r.points,xs=a.map(p=>p[0]),midz=(a[0][2]+a.at(-1)[2])/2;
+function coursePose(r,plan,includeApproach){
+ const a=includeApproach?[...run.lead.points,...r.points]:r.points,xs=a.map(p=>p[0]),midz=(a[0][2]+a.at(-1)[2])/2;
  const el=plan?1.568:r.id==="02"?1.165:r.isRecord||r.a<150?1.45:1.325,az=0,ys=a.map(p=>p[1]*Math.sin(el)+(p[2]-midz)*Math.cos(el));
  const lo=Math.min(...xs),hi=Math.max(...xs),sb=Math.min(...ys),nt=Math.max(...ys);
- const {L,R:baseRight,T,B,mob}=window.mapRoom(),edge=mob?24:53,R=baseRight+(mob?37:12);
+ const {L,R:baseRight,T,B,mob}=window.mapRoom(),edge=mob?24:53;
+ // Reserve the strip occupied by the compass, legend and zoom buttons.
+ const R=mob?baseRight+37:Math.max(baseRight,...[$('#compass'),$('#legend'),$('.bottom')].map(el=>{
+  const rect=el.getBoundingClientRect();return rect.width?innerWidth-rect.left:0
+ }))+15;
  const availX=innerWidth-L-R-2*edge,availY=innerHeight-T-B-(mob?55:83);
  const zoom=Math.max(.16,Math.min(Math.max(110,availX)/(hi-lo+(mob?9:18)),Math.max(64,availY)/(nt-sb+(mob?8:19)),mob?4.75:7.4));
  const center=P((hi+lo)/2-(L-R)/(2*zoom),((nt+sb)/2+(T-B)/(2*zoom))/Math.sin(el),midz);
- setActive('');if(instant)place({at:center,zoom,az,el});else travel({at:center,zoom,az,el});
+ return {at:center,zoom,az,el}
+}
+function orbitCourse(r,instant=false,plan=false){
+ const dest=coursePose(r,plan,run.full&&run.lead&&course===r);
+ setActive('');if(instant)place(dest);else travel(dest)
 }
 
 function createLink(r,i){
@@ -1745,7 +1852,7 @@ function paintMap(){
    const d=Math.atan2(end[1]-start[1],end[0]-start[0]);
    const dx=Math.cos(d)*32,dy=Math.sin(d)*30;
    badge(r,start,r.baa?'출발 · 복귀':'출발 · 0m',small()&&start[0]>W-120?-43:-dx,-dy+(Math.abs(dy)<13?24:0),true);
-   badge(r,end,(r.baa?'반환 · ':'도착 · ')+Math.round(r.a)+'m',dx,small()&&r.id==='70'?36:dy-(Math.abs(dy)<13?24:0));
+   badge(r,end,(r.baa?'반환 · ':'도착 · ')+Math.round(r.a)+'m',dx,dy-(Math.abs(dy)<13?24:0));
    if(!run.full)for(const m of r.cross){const pos=at(m);dot(pos,6,'#c95818','white',1.8);ctx.fillStyle='#fff';ctx.font='bold 10px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('!',...pos)}
    let step=r.a<=60?20:r.a<100?25:r.a<260?50:100;
    if(!run.full&&r.cutAt){
@@ -1929,29 +2036,43 @@ q('#tablecsv').onclick=()=>{
 const $=s=>document.querySelector(s),el=$('#fbmap'),ctx=el.getContext('2d'),box=$('#fbtray'),panel=$('#fallback');
 let raw,route=null,run,saved=0,base,overview=false,frame=0,training,scope='train',noCross=false;
 const view=document.createElement('button');
-view.id='fbView';view.hidden=true;view.onclick=()=>{overview=!overview;draw()};
+let panX=0,panY=0,bearing=0,magnification=1;
+function resetMap(){panX=panY=bearing=0;magnification=1}
+view.id='fbView';view.hidden=true;view.onclick=()=>{overview=!overview;resetMap();draw()};
+window.bindMapGestures([el],{move(before,after,angle,factor){
+ const rect=el.getBoundingClientRect(),cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
+ const scale=Math.min(12,Math.max(.4,magnification*factor)),k=scale/magnification;
+ const x=before.x-cx-panX,y=before.y-cy-panY;
+ panX=after.x-cx-k*(x*Math.cos(angle)-y*Math.sin(angle));
+ panY=after.y-cy-k*(x*Math.sin(angle)+y*Math.cos(angle));
+ bearing+=angle;magnification=scale;draw()
+}});
+el.addEventListener('click',e=>{
+ const r=el.getBoundingClientRect();
+ if(e.clientX>r.right-48&&e.clientY<r.top+48){resetMap();draw()}
+});
 const names=document.createElement('button');
 names.id='fbNames';names.textContent='건물명';names.setAttribute('aria-pressed',String($('#names').checked));
 names.onclick=()=>{$('#names').checked=!$('#names').checked;names.setAttribute('aria-pressed',String($('#names').checked));draw()};
 $('#allFlat').before(names,view);
 let buildings;
-function buildingLabels(W,H,X,Y,list,here){
+function buildingLabels(W,H,project,list,here){
  if(!$('#names').checked)return;
  if(!buildings){
   const first=['49931915','78058758','sports','78058682','223633355','219734863','78058752','1215432908'];
   const rank=o=>first.includes(o.id)?first.indexOf(o.id):10+1/(o.area||1);
   buildings=JSON.parse($('#places').textContent).places.filter(o=>o.ref&&!o.title.startsWith('부속')).sort((a,b)=>rank(a)-rank(b))
  }
- const placed=[],narrow=W<580;
+ const placed=[],narrow=W<580,cursor=here&&project(...here),paths=list.map(r=>r.points.map(p=>project(...p)));
  ctx.font='650 '+(narrow?10:12)+'px Dawn,sans-serif';ctx.textAlign='center';
  for(const o of buildings){
-  const x=X(o.x),y=Y(o.y);
+  const [x,y]=project(o.x,o.y);
   if(y<40||y>H-21||x<18||x>W-18)continue;
   const label=o.ref+' '+o.title.replace('류근철 ','').replace('김병호·김삼열 ','').split(' · ')[0];
   const width=ctx.measureText(label).width+12,a=width/2;
-  if(x<a+3||x>W-a-3||here&&((x-a<300&&y<136)||(Math.abs(X(here[0])-x)<a+12&&Math.abs(Y(here[1])-y)<40)))continue;
+  if(x<a+3||x>W-a-3||here&&((x-a<300&&y<136)||(Math.abs(cursor[0]-x)<a+12&&Math.abs(cursor[1]-y)<40)))continue;
   if(placed.some(q=>Math.abs(x-q.x)<q.a+a+6&&Math.abs(y-q.y)<28))continue;
-  if(list.some(r=>r.points.some(p=>Math.abs(X(p[0])-x)<a+9&&Math.abs(Y(p[1])-y)<32)))continue;
+  if(paths.some(path=>path.some(([u,v])=>Math.abs(u-x)<a+9&&Math.abs(v-y)<32)))continue;
   ctx.fillStyle='#fffffff2';ctx.beginPath();ctx.roundRect(x-a,y-21,width,20,5);ctx.fill();
   ctx.fillStyle='#19485b';ctx.fillText(label,x,y-7);
   placed.push({x,y,a});if(placed.length>=(narrow?6:15))break
@@ -1980,13 +2101,23 @@ function chart(){
  const list=route?run.drawLegs:all();
  const here=route?run.pointAt(run.route.points,run.at):null;
  let x0=0,y0=0,z=Math.min(W,H)/1460;
- if(route&&overview){
-  const a=list.flatMap(r=>r.points),xs=a.map(p=>p[0]),ys=a.map(p=>p[1]),lo=Math.min(...xs),hi=Math.max(...xs),bt=Math.min(...ys),top=Math.max(...ys);
-  z=Math.min((W-68)/(hi-lo+36),(H-108)/(top-bt+34),4);x0=(hi+lo)/2;y0=(bt+top)/2+25/z
- }else if(route){x0=here[0];y0=here[1];z=Math.min(W,H)/(run.flying?380:208)}
- const X=x=>W/2+(x-x0)*z,Y=y=>H/2-(y-y0)*z;
- ctx.drawImage(base,X(-710),Y(710),1420*z,1420*z);
- buildingLabels(W,H,X,Y,list,here);
+ const out=run.flying?run.pullback:0;
+ if(route&&(overview||run.flying)){
+  const a=overview?list.flatMap(r=>r.points):route.points;
+  const xs=a.map(p=>p[0]),ys=a.map(p=>p[1]),lo=Math.min(...xs),hi=Math.max(...xs),bt=Math.min(...ys),top=Math.max(...ys);
+  z=Math.min((W-68)/(hi-lo+36),(H-120)/(top-bt+34),4);x0=(hi+lo)/2;y0=(bt+top)/2+25/z;
+  if(!overview){
+   const close=Math.max(Math.min(W,H)/380,z*1.45*run.approachPhase**4);
+   z=close+(z-close)*out;x0=here[0]+(x0-here[0])*out;y0=here[1]+(y0-here[1])*out
+  }
+ }else if(route){x0=here[0];y0=here[1];z=Math.min(W,H)/208}
+ const cx=W/2+panX*(1-out),cy=H/2+panY*(1-out);
+ const angle=Math.atan2(Math.sin(bearing),Math.cos(bearing))*(1-out),cos=Math.cos(angle),sin=Math.sin(angle);
+ z*=magnification+(1-magnification)*out;
+ const project=(x,y)=>[cx+z*((x-x0)*cos+(y-y0)*sin),cy+z*((x-x0)*sin-(y-y0)*cos)];
+ ctx.save();ctx.translate(cx,cy);ctx.rotate(angle);
+ ctx.drawImage(base,(-710-x0)*z,(y0-710)*z,1420*z,1420*z);ctx.restore();
+ buildingLabels(W,H,project,list,here);
  ctx.lineCap='round';ctx.lineJoin='round';
  function tag(str,x,y,col){
   ctx.font='bold 12px Dawn, sans-serif';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='white';
@@ -1994,24 +2125,25 @@ function chart(){
  }
  for(const r of list){
   if(['flight','road','trail'].includes(r.mode))ctx.setLineDash([9,8]);
-  ctx.beginPath();for(const [x,y]of r.points)ctx.lineTo(X(x),Y(y));
+  ctx.beginPath();for(const [x,y]of r.points)ctx.lineTo(...project(x,y));
   ctx.strokeStyle='white';ctx.lineWidth=7.5;ctx.stroke();ctx.strokeStyle=r.color;ctx.lineWidth=4.5;ctx.stroke();
   ctx.setLineDash([]);
-  if(route&&r.cutAt){const [x,y]=run.pointAt(r.points,r.cutAt);tag('반복 끝 '+r.cutAt+'m',X(x),Y(y)-8,'#00735e')}
+  if(route&&r.cutAt){const [x,y]=project(...run.pointAt(r.points,r.cutAt));tag('반복 끝 '+r.cutAt+'m',x,y-8,'#00735e')}
   for(const i of [0,1]){
-   const [x,y]=i?r.points.at(-1):r.points[0];
-   ctx.beginPath();ctx.arc(X(x),Y(y),5,0,2*Math.PI);ctx.fillStyle=i?r.color:'white';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=r.color;ctx.stroke();
+   const [x,y]=project(...(i?r.points.at(-1):r.points[0]));
+   ctx.beginPath();ctx.arc(x,y,5,0,2*Math.PI);ctx.fillStyle=i?r.color:'white';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=r.color;ctx.stroke();
    if(r===run.lead&&i)continue;
-   if(route||i)tag(route?(r===run.lead?'E17 트랙':i?(r.baa?'반환':'도착'):'출발선'):r.id,X(x),Y(y)+(i?-12:21),r.color)
+   if(route||i)tag(route?(r===run.lead?'E17 트랙':i?(r.baa?'반환':'도착'):'출발선'):r.id,x,y+(i?-12:21),r.color)
   }
  }
  if(here){
   const u=run.pointAt(run.route.points,run.at-2),v=run.pointAt(run.route.points,run.at+4);
-  ctx.save();ctx.translate(X(here[0]),Y(here[1]));ctx.rotate(Math.atan2(v[0]-u[0],v[1]-u[1]));
+  ctx.save();ctx.translate(...project(...here));ctx.rotate(angle+Math.atan2(v[0]-u[0],v[1]-u[1]));
   ctx.fillStyle='#093952';ctx.strokeStyle='white';ctx.lineWidth=2.6;
   ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,9);ctx.lineTo(0,6);ctx.lineTo(-9,9);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore()
  }
- tag('N ↑',W-22,23,'#163744');tag('© OpenStreetMap contributors  ·  ODbL',116,H-9,'#163744')
+ ctx.save();ctx.translate(W-22,23);ctx.rotate(angle);tag('N ↑',0,0,'#163744');ctx.restore();
+ tag('© OpenStreetMap contributors  ·  ODbL',116,H-9,'#163744')
 }
 function draw(){
  if(!frame)frame=requestAnimationFrame(now=>{
@@ -2034,11 +2166,11 @@ function show(r){
  if(!raw){
   raw=JSON.parse($('#topo').textContent);
   training=window.trainingCourses(raw.routes);scope=training.category;
-  run=window.makeHillRunner({draw,follow:()=>{},markAt:()=>{},stopFlight:()=>{},animating:()=>false,resetView:()=>{overview=false}});
+  run=window.makeHillRunner({draw,follow:()=>{},markAt:()=>{},stopFlight:()=>{},animating:()=>false,resetView:(r,landed)=>{overview=landed;resetMap()}});
   panel.append($('#navCue'));background()
  }
  if(!route&&r)saved=box.scrollTop;
- route=r;overview=false;view.hidden=!r;panel.classList.toggle('runningView',!!r);
+ route=r;overview=false;resetMap();view.hidden=!r;panel.classList.toggle('runningView',!!r);
  if(!r){
   run.reset();
   const shortView=scope==='short',train=!!training.lists[scope],list=all();
@@ -2477,7 +2609,7 @@ body.runningView #roadinfo{display:none}
  :is(#runner,#fallback #fbtray) .trainBar{font-size:11px}
  :is(#runner,#fallback #fbtray) #crossFree{font-size:11px;padding:5px}
 }
-body.runningView #labels .tag{touch-action:none;user-select:none}
+#labels .tag,#pins .pin{touch-action:none;user-select:none;-webkit-user-select:none}
 .autoRow,.autoRow span,.autoRow button{display:flex;align-items:center;gap:5px}
 .autoRow{margin-top:6px;justify-content:space-between;font-size:12.5px;color:#48646c;font-weight:660}
 .autoRow svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
