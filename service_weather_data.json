@@ -3,7 +3,7 @@
   "source_url": "https://weather.naver.com/compare/07200124",
   "target_hours": "04:00-08:00",
   "target_date": "20270101",
-  "updated_at": "2026-12-30 23:17 UTC",
+  "updated_at": "2026-12-30 23:19 UTC",
   "services": [
     {
       "provider": "아큐웨더",
@@ -183,7 +183,7 @@
       "source_url": "https://weather.naver.com/compare/07200124",
       "target_hours": "04:00-08:00",
       "target_date": "20261231",
-      "updated_at": "2026-12-30 23:17 UTC",
+      "updated_at": "2026-12-30 23:19 UTC",
       "services": [
         {
           "provider": "아큐웨더",
@@ -363,7 +363,7 @@
       "source_url": "https://weather.naver.com/compare/07200124",
       "target_hours": "04:00-08:00",
       "target_date": "20270101",
-      "updated_at": "2026-12-30 23:17 UTC",
+      "updated_at": "2026-12-30 23:19 UTC",
       "services": [
         {
           "provider": "아큐웨더",
