@@ -6,7 +6,9 @@ import math
 import os
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
+from weather_plan import (base_candidates, cached_hours, comparison_due, forecast_days,
+                          get_kst_now, missing_short_hours, morning_times, read_saved_dates,
+                          short_requests, stamp, ultra_due, ultra_issue)
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -19,11 +21,6 @@ GRID_Y = 101
 OUTPUT_FILE = "weather_data.json"
 SERVICE_OUTPUT_FILE = "service_weather_data.json"
 NAVER_COMPARE_REGION_CODE = "07200124"
-
-def get_kst_now():
-    """Returns current datetime in KST (UTC+9)."""
-    return datetime.now(ZoneInfo("Asia/Seoul"))
-
 
 class KmaStop(Exception):
     """A different issue time cannot fix configuration or access errors."""
@@ -41,13 +38,7 @@ class WeatherFetcher:
     BASE_URL = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst"
     SERVICE_KEY = os.environ.get("DATA_GO_KR_API_KEY", "")
     
-    @staticmethod
-    def base_candidates(now):
-        # KMA issues every three hours starting at 02:00 KST; allow 10 minutes for delivery.
-        ready = now - timedelta(minutes=10)
-        hours_back = (ready.hour - 2) % 3
-        latest = (ready - timedelta(hours=hours_back)).replace(minute=0, second=0, microsecond=0)
-        return (latest, latest - timedelta(hours=3))
+    base_candidates = staticmethod(base_candidates)
 
     @classmethod
     def fetch_forecast(cls, nx, ny, issued, *, ultra=False):
@@ -252,10 +243,6 @@ def get_target_times(now=None):
     return morning_times(target.strftime("%Y%m%d"))
 
 
-def morning_times(key):
-    return [f"{key}{hour:02d}00" for hour in range(4, 9)]
-
-
 def category_number(value):
     """KMA can serialize whole-number categories as decimal strings."""
     number = float(value)
@@ -297,27 +284,6 @@ def save_json(path, data):
     staging.replace(output)
 
 
-def read_saved_dates(path, keys, value_field):
-    """Read only matching forecast dates, including the legacy single-date file."""
-    try:
-        prior = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(prior, dict):
-        return {}
-    entries = prior.get("forecasts")
-    if not isinstance(entries, dict):
-        entries = {prior.get("target_date", ""): prior}
-    return {
-        key: {name: value for name, value in entries[key].items() if name != "forecasts"}
-        for key in keys
-        if isinstance(entries.get(key), dict)
-        and entries[key].get("target_date") == key
-        and isinstance(entries[key].get(value_field), list)
-        and entries[key][value_field]
-    }
-
-
 def save_date_bundle(path, entries, preferred):
     """Keep old readers working while new readers select an exact date."""
     latest = entries[preferred] if preferred in entries else entries[max(entries)]
@@ -336,48 +302,9 @@ FETCH_ERRORS = (requests.RequestException, ValueError, KeyError, TypeError, Attr
 COMPARISON_ONLY = 75
 KMA_NETWORK_DOWN = 76
 KMA_NETWORK_PARTIAL = 77
-
-
-def ultra_issue(now):
-    # This public data portal product exposes HH:30 after HH:45.
-    return (now - timedelta(minutes=45)).replace(minute=30, second=0, microsecond=0)
-
-
-def stamp(dt):
-    return dt.isoformat(timespec="minutes")
-
-
-def valid_stamp(value):
-    try:
-        dt = datetime.fromisoformat(value)
-        return dt.utcoffset() == timedelta(hours=9) and stamp(dt) == value
-    except (ValueError, TypeError):
-        return False
-
-
-def cached_hours(day):
-    """Normalize old bundles without promoting the bundle's newest issue to every row."""
-    rows = {}
-    for raw in day.get("rows", []):
-        if not isinstance(raw, dict):
-            continue
-        row = dict(raw)
-        row.setdefault("source", "short")
-        row.setdefault("issued_at", day.get("issued_at"))
-        row.setdefault("pop_issued_at", row["issued_at"])
-        try:
-            valid = (row["source"] in ("short", "ultra") and valid_stamp(row["issued_at"])
-                     and valid_stamp(row["pop_issued_at"]) and row["pop_issued_at"] <= row["issued_at"]
-                     and type(row["temp"]) in (float, int) and -60 <= row["temp"] <= 60
-                     and type(row["wind"]) in (float, int)
-                     and 0 <= row["wind"] <= 150 and row["sky"] in ("Clear", "Cloudy", "Overcast")
-                     and type(row["pty"]) is int and 0 <= row["pty"] <= 7
-                     and type(row["pop"]) is int and 0 <= row["pop"] <= 100)
-            if valid and isinstance(row["time"], str):
-                rows[row["time"]] = row
-        except (KeyError, TypeError):
-            continue
-    return rows
+COMPARISON_NETWORK_DOWN = 78
+BOTH_NETWORK_DOWN = 79
+COMPARISON_NETWORK_KMA_ERROR = 80
 
 
 def merge_hours(hours, items, issued, *, ultra=False):
@@ -444,31 +371,6 @@ def apply_ultra(key, slots, items, requested):
     return accepted
 
 
-def missing_short_hours(now, key, slots):
-    """POP is the short-range clock, even if ultra has replaced the temperature."""
-    latest, previous = WeatherFetcher.base_candidates(now)
-    missing = []
-    for target in morning_times(key):
-        # The 05:00 bulletin starts at 06:00. Never require it for 04:00 or 05:00.
-        due = latest if target > latest.strftime("%Y%m%d%H%M") else previous
-        clock = target[8:10] + ":00"
-        row = slots.get(clock)
-        if (not row or row["pop_issued_at"] < stamp(due)
-                or row["issued_at"] > stamp(now)):
-            missing.append(clock)
-    return missing
-
-
-def recovery_needed(now, preferred):
-    # Secondary daytime check only. A late check must not pre-empt the next
-    # primary run, nor cause a second ultra forecast request at dawn.
-    latest = WeatherFetcher.base_candidates(now)[0]
-    if now.hour < 8 or not timedelta(minutes=45) <= now - latest < timedelta(hours=3):
-        return False
-    saved = read_saved_dates(OUTPUT_FILE, [preferred], "rows")
-    return bool(missing_short_hours(now, preferred, cached_hours(saved.get(preferred, {}))))
-
-
 def collect_weather(now, keys, preferred):
     saved = read_saved_dates(OUTPUT_FILE, keys, "rows")
     hours = {key: cached_hours(saved.get(key, {})) for key in keys}
@@ -477,7 +379,18 @@ def collect_weather(now, keys, preferred):
     stopped = False
     network_failure = False
     latest, previous = WeatherFetcher.base_candidates(now)
+    requests_due = short_requests(now, preferred, hours[preferred])
     for issued in (latest, previous):
+        # Skip a cached bulletin, including the fallback when it cannot
+        # improve any active slot. Re-evaluate after a successful first call.
+        if not requests_due:
+            break
+        if issued == latest and latest not in requests_due:
+            continue
+        if issued == previous and all(
+                hours[preferred].get(t, {}).get("pop_issued_at", "") >= stamp(previous)
+                for t in times):
+            break
         try:
             items = WeatherFetcher.fetch_forecast(GRID_X, GRID_Y, issued)
             accepted = merge_hours(hours, items, issued)
@@ -494,17 +407,12 @@ def collect_weather(now, keys, preferred):
         except FETCH_ERRORS as exc:
             print(f"::warning::KMA short {stamp(issued)}: {type(exc).__name__}")
             continue
-        # Avoid another call if the previous issue cannot improve any relevant slot.
-        relevant = keys if now.hour < 7 else [preferred]
-        if all(hours[k].get(t, {}).get("pop_issued_at", "") >= stamp(previous)
-               for k in relevant for t in times):
-            break
 
-    if 2 <= now.hour < 7 and not stopped and hours[keys[0]]:
+    if not stopped and hours[preferred] and ultra_due(now, preferred, hours[preferred]):
         issued = ultra_issue(now)
         try:
             items = WeatherFetcher.fetch_forecast(GRID_X, GRID_Y, issued, ultra=True)
-            refreshed.update(apply_ultra(keys[0], hours[keys[0]], items, issued))
+            refreshed.update(apply_ultra(preferred, hours[preferred], items, issued))
         except KmaTransportError:
             network_failure = True
             print("::warning::KMA ultra connection retries exhausted")
@@ -516,38 +424,30 @@ def collect_weather(now, keys, preferred):
 
     days = {}
     updated = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    confirmed = set()
     for key, slots in hours.items():
         if not all(t in slots for t in times):
-            print(f"::warning::KMA incomplete for {key}; not publishing partial day")
+            if key == preferred:
+                print(f"::warning::KMA incomplete for {key}; not publishing partial day")
             continue
         rows = [slots[t] for t in times]
-        touched = {t for k, t in refreshed if k == key}
-        changed = slots != cached_hours(saved.get(key, {}))
-        # The 05:00 issue can only repeat 06:00-08:00. Earlier rows must
-        # still pass the short bulletin checks below.
-        eligible = {t for t in times if key + t.replace(":", "") > latest.strftime("%Y%m%d%H%M")}
-        if touched and (eligible.issubset(touched) or changed):
-            confirmed.add(key)
-        if changed and key in confirmed:
+        if slots != cached_hours(saved.get(key, {})):
             days[key] = dict(target_date=key, issued_at=max(r["issued_at"] for r in rows),
                              updated_at=updated, rows=rows)
         else:
             days[key] = saved[key]
-    # A later access, TLS or quota stop overrides an earlier connection failure.
+    # An ultra-only check can leave a valid short bulletin unchanged.
     retryable = network_failure and not stopped
-    if not confirmed:
-        print("::warning::No complete KMA day refreshed; retaining the last KMA file")
-        return False, retryable
-    wrote = save_date_bundle(OUTPUT_FILE, days, preferred)
-    print("KMA refreshed:" if wrote else "KMA unchanged:", ", ".join(sorted(confirmed)))
-    if preferred not in confirmed:
-        print(f"::warning::KMA active day {preferred} not refreshed")
+    if refreshed and days:
+        wrote = save_date_bundle(OUTPUT_FILE, days, preferred)
+        print("KMA refreshed:" if wrote else "KMA unchanged:", ", ".join(sorted(days)))
+    if preferred not in days:
         return False, retryable
     missing = missing_short_hours(now, preferred, hours[preferred])
     if missing:
         print(f"::warning::KMA {preferred} missing expected short bulletin: {', '.join(missing)}")
         return False, retryable
+    if ultra_due(now, preferred, hours[preferred]):
+        print("::warning::Ultra forecast incomplete; using available short-range data.")
     return True, retryable
 
 
@@ -589,19 +489,30 @@ def collect_comparisons(keys, preferred):
         print("Comparison saved:" if wrote else "Comparison unchanged:", ", ".join(received))
         return True
     except FETCH_ERRORS as exc:
+        if isinstance(exc, (requests.Timeout, requests.ConnectionError)) and not isinstance(
+                exc, requests.exceptions.SSLError):
+            print("::warning::Comparison connection failed; retaining previous data.")
+            raise
         print(f"::warning::Comparison unavailable ({type(exc).__name__}); previous file left unchanged.")
         return False
 
 
-def main(*, kma_only=False, recovery=False):
+def main(*, kma_only=False, comparison_only=False):
     now = get_kst_now()
-    keys = [(now.date() + timedelta(days=i)).strftime("%Y%m%d") for i in (0, 1)]
-    preferred = keys[int(now.hour >= 7)]
-    if recovery and not kma_only and not recovery_needed(now, preferred):
-        print("Recovery check: no overdue daytime bulletin. No API requests.")
-        return 0
-    weather_ok, retryable = collect_weather(now, keys, preferred)
-    comparison_ok = not kma_only and collect_comparisons(keys, preferred)
+    keys, preferred = forecast_days(now)
+    weather_ok, retryable = (True, False) if comparison_only else collect_weather(now, keys, preferred)
+    comparison_ok = False
+    if not kma_only:
+        saved = read_saved_dates(SERVICE_OUTPUT_FILE, keys, "services")
+        if comparison_due(now, preferred, saved.get(preferred, {})):
+            try:
+                comparison_ok = collect_comparisons(keys, preferred)
+            except (requests.Timeout, requests.ConnectionError):
+                if retryable:
+                    return BOTH_NETWORK_DOWN
+                return COMPARISON_NETWORK_DOWN if weather_ok else COMPARISON_NETWORK_KMA_ERROR
+            if not comparison_ok and comparison_only:
+                return 1
     if retryable:
         return KMA_NETWORK_PARTIAL if weather_ok else KMA_NETWORK_DOWN
     if not weather_ok:
@@ -610,5 +521,6 @@ def main(*, kma_only=False, recovery=False):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(kma_only=os.getenv("KMA_ONLY") == "true",
-                          recovery=os.getenv("WEATHER_RECOVERY") == "true"))
+    scope = os.getenv("RETRY_SCOPE", "")
+    raise SystemExit(main(kma_only=scope == "kma" or os.getenv("KMA_ONLY") == "true",
+                          comparison_only=scope == "comparison"))

@@ -4,12 +4,13 @@ import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import requests
 import weather_scheduler as w
+import weather_plan as plan
 
 
 def forecast(*dates):
@@ -43,7 +44,7 @@ class SchedulerTest(unittest.TestCase):
         self.now = datetime.fromisoformat("2026-12-25T02:45+09:00")
         self.sleep = Mock()
         self.get = Mock()
-        self.compare = Mock(side_effect=requests.Timeout())
+        self.compare = Mock(side_effect=ValueError("optional provider unavailable"))
         for obj, name, replacement in [
             (w, "OUTPUT_FILE", self.kma), (w, "SERVICE_OUTPUT_FILE", self.services),
             (w, "get_kst_now", lambda: self.now), (w.WeatherFetcher, "SERVICE_KEY", "TEST_SECRET"),
@@ -139,20 +140,134 @@ class SchedulerTest(unittest.TestCase):
         self.get.reset_mock()
         self.get.side_effect = [forecast("20270101")]
         with redirect_stdout(io.StringIO()):
-            self.assertEqual(w.main(recovery=True), 0)
-            self.assertEqual(w.main(recovery=True), 0)
+            self.assertEqual(w.main(), 0)
+            self.assertEqual(w.main(), 0)
         self.get.assert_called_once()
-        self.assertEqual(self.compare.call_count, 2)
+        self.assertEqual(self.compare.call_count, 3)  # unavailable, independently retried
         for row in json.loads(self.kma.read_text())["rows"]:
             self.assertEqual(row["pop_issued_at"], "2026-12-31T14:00+09:00")
 
-    def test_late_check_leaves_dawn_and_primary_grace_period_alone(self):
-        with redirect_stdout(io.StringIO()):
-            for hour, minute in [(5, 52), (7, 59), (14, 17), (14, 44)]:
-                self.now = self.now.replace(hour=hour, minute=minute)
-                self.assertEqual(w.main(recovery=True), 0)
+    def fresh_services(self):
+        key = w.forecast_days(self.now)[1]
+        day = {"target_date": key, "updated_at": self.now.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+               "services": [{"provider_code": code, "rows": [
+                   {"time": f"{key[4:6]}/{key[6:]} {h:02d}:00",
+                    "updated_at": self.now.strftime("%Y-%m-%d %H:%M")} for h in range(4, 9)]}
+                   for code in w.NaverCompareFetcher.PROVIDER_ORDER]}
+        w.save_json(self.services, day)
+        return day
+
+    def test_quarter_hour_skips_all_calls_and_writes(self):
+        self.now = self.now.replace(hour=14, minute=17)
+        self.assertEqual(self.simulate(forecast("20261226")), 0)
+        self.fresh_services()
+        self.get.reset_mock()
+        self.compare.reset_mock()
+        with patch.object(w, "save_json") as write:
+            for _ in range(3):
+                self.now += timedelta(minutes=15)
+                self.assertEqual(self.simulate(), 0)
+            write.assert_not_called()
         self.get.assert_not_called()
         self.compare.assert_not_called()
+        self.now += timedelta(minutes=15)
+        self.assertEqual(self.simulate(), 0)
+        self.compare.assert_called_once()
+        self.get.assert_not_called()
+
+    def test_only_short_refreshes_within_comparison_window(self):
+        self.now = self.now.replace(hour=14, minute=9)
+        self.fresh_services()
+        self.assertEqual(self.simulate(forecast("20261226")), 0)
+        self.now = self.now.replace(minute=10)
+        self.assertEqual(self.simulate(forecast("20261226")), 0)
+        self.assertEqual([c.kwargs["params"]["base_time"] for c in self.get.call_args_list], ["1100", "1400"])
+        self.compare.assert_not_called()
+
+    def test_compare_incomplete_bad_clock_and_missing_provider(self):
+        key = "20261225"
+        d = self.fresh_services()
+        self.assertFalse(w.comparison_due(self.now, key, d))
+        self.assertTrue(w.comparison_due(self.now, key, {**d, "services": d["services"][:2]}))
+        self.assertTrue(w.comparison_due(self.now, key, {**d, "updated_at": "bad"}))
+        d["services"][0]["rows"].pop()
+        self.assertTrue(w.comparison_due(self.now, key, d))
+
+    def test_midnight_keeps_date_and_seven_advances_it(self):
+        for dt, day in [("2026-12-31T23:47", "20270101"), ("2027-01-01T00:02", "20270101"),
+                        ("2027-01-01T06:47", "20270101"), ("2027-01-01T07:02", "20270102")]:
+            self.assertEqual(w.forecast_days(datetime.fromisoformat(dt + "+09:00"))[1], day)
+
+    def test_preflight_agrees_with_collector_and_retry_scope(self):
+        self.now = self.now.replace(hour=14)
+        self.assertEqual(self.simulate(forecast("20261226")), 0)
+        self.fresh_services()
+        read = plan.read_saved_dates
+        def temp_read(path, *args):
+            return read(self.kma if path == "weather_data.json" else self.services, *args)
+        with patch.object(plan, "read_saved_dates", temp_read), redirect_stdout(io.StringIO()):
+            self.assertFalse(plan.check(self.now))
+            self.services.unlink()
+            self.assertTrue(plan.check(self.now))
+            self.assertFalse(plan.check(self.now, "kma"))
+            self.fresh_services()
+            self.kma.unlink()
+            self.assertTrue(plan.check(self.now))
+            self.assertFalse(plan.check(self.now, "comparison"))
+
+    def test_retry_only_comparison_when_kma_is_fresh(self):
+        self.now = self.now.replace(hour=14)
+        self.compare.side_effect = requests.ConnectTimeout()
+        self.assertEqual(self.simulate(forecast("20261226")), w.COMPARISON_NETWORK_DOWN)
+        self.get.reset_mock()
+        self.compare.side_effect = None
+        self.compare.return_value = {"20261226": self.fresh_services()}
+        self.services.unlink()
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(w.main(comparison_only=True), 0)
+        self.get.assert_not_called()
+        self.assertTrue(self.services.exists())
+
+    def test_both_network_failures_retry_both(self):
+        self.compare.side_effect = requests.ReadTimeout()
+        self.assertEqual(self.simulate(*[requests.ConnectTimeout()] * 4), w.BOTH_NETWORK_DOWN)
+        self.assertEqual(self.simulate(Mock(status_code=403, ok=False)), w.COMPARISON_NETWORK_KMA_ERROR)
+
+    def test_retry_ultra_without_repeating_short_or_comparison(self):
+        self.assertEqual(self.simulate(forecast("20261225", "20261226"),
+                                       requests.ConnectTimeout(), requests.ConnectTimeout()), w.KMA_NETWORK_PARTIAL)
+        self.get.reset_mock()
+        self.compare.reset_mock()
+        self.get.side_effect = [select_hours(forecast("20261225"), "0400", ultra=True)]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(w.main(kma_only=True), 0)
+            self.assertEqual(w.main(kma_only=True), 0)
+        self.get.assert_called_once()
+        self.assertTrue(self.get.call_args.args[0].endswith("getUltraSrtFcst"))
+        self.compare.assert_not_called()
+
+    def test_no_previous_request_when_previous_already_cached(self):
+        self.now = self.now.replace(hour=11)
+        self.assertEqual(self.simulate(forecast("20261226")), 0)
+        self.now = self.now.replace(hour=14)
+        self.get.reset_mock()
+        self.assertEqual(self.simulate(requests.ConnectTimeout(), requests.ConnectTimeout()), w.KMA_NETWORK_DOWN)
+        self.assertEqual(self.get.call_count, 2)
+
+    def test_ultra_on_hour_base_does_not_trigger_repeated_requests(self):
+        self.now = self.now.replace(hour=5, minute=47)
+        ultra = select_hours(forecast("20261225"), "0600", ultra=True)
+        for item in ultra.json()["response"]["body"]["items"]["item"]:
+            item.update(baseDate="20261225", baseTime="0500", nx=67, ny=101)
+        self.assertEqual(self.simulate(forecast("20261225", "20261226"), ultra), 0)
+        self.get.reset_mock()
+        self.now += timedelta(minutes=15)
+        self.assertEqual(self.simulate(), 0)
+        self.get.assert_not_called()
+        self.now = self.now.replace(minute=47)
+        self.assertEqual(self.simulate(select_hours(forecast("20261225"), "0700", ultra=True)), 0)
+        self.get.assert_called_once()
+        self.assertEqual(self.get.call_args.kwargs["params"]["base_time"], "0630")
 
     def test_older_short_bulletin_cannot_hide_behind_recent_ultra(self):
         self.now = self.now.replace(hour=5, minute=13)
@@ -196,7 +311,9 @@ class SchedulerTest(unittest.TestCase):
         w.save_json(self.kma, prior)
         bad = forecast("20261225")
         bad.json.return_value["response"]["body"]["items"]["item"][0]["fcstValue"] = "nan"
-        self.assertEqual(self.simulate(bad, forecast("20261225"), ValueError()), 1)
+        self.assertEqual(self.simulate(bad), 0)  # short cache valid, malformed ultra ignored
+        self.get.assert_called_once()
+        self.assertTrue(self.get.call_args.args[0].endswith("getUltraSrtFcst"))
         self.assertEqual(json.loads(self.kma.read_text()), prior)
 
     def test_cutover_and_delivery_buffer(self):
@@ -297,14 +414,16 @@ class SchedulerTest(unittest.TestCase):
         self.assertEqual((row["temp"], row["pty"], row["pop"]), (-4, 3, 70))
         self.assertEqual(row["issued_at"][11:16], "05:30")
 
-    def test_cached_short_supports_ultra_during_short_outage(self):
+    def test_cached_short_needs_only_ultra(self):
         self.now = self.now.replace(hour=4, minute=47)
         day = "20261225"
         w.save_json(self.kma, dict(target_date=day, issued_at="2026-12-25T02:00+09:00",
                      rows=w.extract_required_hours(forecast(day).json()["response"]
                          ["body"]["items"]["item"], w.morning_times(day))))
         ultra = select_hours(forecast(day), "0500", ultra=True)
-        self.assertEqual(self.simulate(*[requests.ConnectTimeout()] * 4, ultra), w.KMA_NETWORK_PARTIAL)
+        self.assertEqual(self.simulate(ultra), 0)
+        self.get.assert_called_once()
+        self.assertTrue(self.get.call_args.args[0].endswith("getUltraSrtFcst"))
         bundle = json.loads(self.kma.read_text())
         self.assertEqual(bundle["rows"][0]["source"], "short")
         self.assertEqual(bundle["rows"][1]["source"], "ultra")
@@ -379,7 +498,8 @@ class SchedulerTest(unittest.TestCase):
 
 def simulate_kma_outage():
     """Manual Actions drill only. Exercise the real connection and exit-code path."""
-    with patch.object(w.WeatherFetcher, "SERVICE_KEY", "offline"), \
+    with tempfile.TemporaryDirectory() as tmp, patch.object(w, "OUTPUT_FILE", Path(tmp) / "test.json"), \
+            patch.object(w.WeatherFetcher, "SERVICE_KEY", "offline"), \
             patch.object(w.requests, "get", side_effect=requests.ConnectTimeout()) as get, \
             patch.object(w.time, "sleep"):
         result = w.main(kma_only=True)

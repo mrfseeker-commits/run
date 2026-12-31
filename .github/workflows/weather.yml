@@ -2,19 +2,16 @@ name: Weather Update Service
 
 on:
   schedule:
-    # UTC. KST 02:17/47, 03:37, 04:17/47, 05:13/43, 06:17,
-    # then 08:17, 11:17, 14:17, 17:17, 20:17, 23:17.
-    - cron: '17 2,5,8,11,14,17,19,21,23 * * *'
-    - cron: '47 17,19 * * *'
-    - cron: '37 18 * * *'
-    - cron: '13,43 20 * * *'
-    # Daytime fallback only. The collector checks main after acquiring the
-    # concurrency slot and skips all API calls for an up-to-date bulletin.
-    - cron: '52 2,5,8,11,14,23 * * *'
+    # 15 min, offset from :00. First check after the short bulletin is :12.
+    - cron: '12,27,42,57 * * * *'
+  # One release drill. This filter excludes the generated forecast files.
+  push:
+    branches: [main]
+    paths: [weather_plan.py]
   workflow_dispatch:
     inputs:
       verify_retry:
-        description: '첫 서버의 기상청 연결 실패 모의 후 새 서버에서 실조회 (저장 안 함)'
+        description: '첫 러너 연결 장애 모의 후 새 러너에서 임시 경로로 기상청 실조회 (게시 안 함)'
         type: boolean
         default: false
         required: false
@@ -27,88 +24,112 @@ permissions:
   contents: write
 
 env:
-  WEATHER_RECOVERY: ${{ github.event.schedule == '52 2,5,8,11,14,23 * * *' && 'true' || 'false' }}
-  VERIFY_RETRY: ${{ inputs.verify_retry && 'true' || 'false' }}
+  VERIFY_RETRY: ${{ (inputs.verify_retry || github.event_name == 'push') && 'true' || 'false' }}
 
 jobs:
   update-data:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      KMA_ONLY: 'false'
+      RETRY_SCOPE: ''
     outputs:
-      retry_kma: ${{ steps.collect.outputs.retry_kma }}
+      retry_scope: ${{ steps.collect.outputs.retry_scope }}
     steps: &weather_steps
-      # Resolve the branch again on the second VM: the first may have pushed
-      # comparison data or a complete subset of the KMA forecasts.
-      - name: Checkout Code
-        uses: actions/checkout@v3
+      - name: Checkout latest forecast and collector only
+        uses: actions/checkout@v6
         with:
           ref: ${{ github.ref }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /weather_plan.py
+            /weather_scheduler.py
+            /test_weather_scheduler.py
+            /weather_data.json
+            /service_weather_data.json
+
+      - name: Check bulletin dates offline
+        id: check
+        run: python3 -S weather_plan.py
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        if: steps.check.outputs.needed == 'true' || env.VERIFY_RETRY == 'true'
+        uses: actions/setup-python@v6
         with:
-          python-version: '3.10'
+          python-version: '3.12'
 
-      - name: Install Dependencies
-        run: pip install requests python-dotenv
+      - name: Install collector dependencies
+        if: steps.check.outputs.needed == 'true' || env.VERIFY_RETRY == 'true'
+        run: python -m pip install requests python-dotenv
 
       - name: Test weather scheduler offline
+        if: steps.check.outputs.needed == 'true' || env.VERIFY_RETRY == 'true'
         run: python -m unittest -v test_weather_scheduler
 
-      - name: Run Scheduler
+      - name: Collect missing sources
         id: collect
+        if: steps.check.outputs.needed == 'true' || env.VERIFY_RETRY == 'true'
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
         run: |
           status=0
-          if [[ "$VERIFY_RETRY" == true && "$KMA_ONLY" == false ]]; then
-            python -u -c 'from test_weather_scheduler import simulate_kma_outage; raise SystemExit(simulate_kma_outage())' || status=$?
+          if [[ "$VERIFY_RETRY" == true ]]; then
+            if [[ -z "$RETRY_SCOPE" ]]; then
+              python -u -c 'from test_weather_scheduler import simulate_kma_outage; raise SystemExit(simulate_kma_outage())' || status=$?
+            else
+              # Exercise a real cold start without overwriting the checkout.
+              script="$PWD/weather_scheduler.py"
+              cd "$(mktemp -d)"
+              python -u "$script" || status=$?
+            fi
           else
             python -u weather_scheduler.py || status=$?
           fi
-          echo "Weather collection status=$status kma_only=$KMA_ONLY verify_retry=$VERIFY_RETRY"
+          echo "Weather collection status=$status scope=${RETRY_SCOPE:-initial} verify_retry=$VERIFY_RETRY"
+          retry=''
+          unresolved=false
           case "$status" in
             0) ;;
-            75) echo "unresolved=true" >> "$GITHUB_OUTPUT" ;;
-            76|77)
-              if [[ "$KMA_ONLY" == false ]]; then
-                echo "retry_kma=true" >> "$GITHUB_OUTPUT"
-                echo "::warning::KMA network retries exhausted. Requesting one fresh runner."
-              else
-                echo "unresolved=true" >> "$GITHUB_OUTPUT"
-              fi ;;
+            75) unresolved=true ;;
+            76|77) retry=kma ;;
+            78) retry=comparison ;;
+            79) retry=both ;;
+            80) retry=comparison; unresolved=true ;;
             *) exit "$status" ;;
           esac
-
-      - name: Commit and Push
-        if: env.VERIFY_RETRY != 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add weather_data.json
-          if [[ "$KMA_ONLY" == false ]]; then
-            git add service_weather_data.json
+          if [[ -n "$retry" ]]; then
+            if [[ -z "$RETRY_SCOPE" ]]; then
+              echo "retry_scope=$retry" >> "$GITHUB_OUTPUT"
+              echo "Network failure. Requesting one fresh runner for $retry."
+            else
+              unresolved=true
+            fi
           fi
+          echo "unresolved=$unresolved" >> "$GITHUB_OUTPUT"
+
+      - name: Publish changed forecasts only
+        if: steps.collect.outcome == 'success' && env.VERIFY_RETRY != 'true'
+        run: |
+          git add -- weather_data.json service_weather_data.json
           if git diff --cached --quiet; then
             echo "No changes to commit"
             exit 0
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git commit -m "Update weather data"
           git push
 
-      - name: Report unresolved KMA failure
+      - name: Report unresolved collection failure
         if: steps.collect.outputs.unresolved == 'true'
         run: |
-          echo "::error::KMA update incomplete. Check Run Scheduler for the source and error."
+          echo "::error::Weather update incomplete. Retaining available data."
           exit 1
 
-  retry-kma:
+  retry-weather:
     needs: update-data
-    if: needs.update-data.outputs.retry_kma == 'true'
+    if: ${{ !cancelled() && needs.update-data.outputs.retry_scope != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
     env:
-      KMA_ONLY: 'true'
+      RETRY_SCOPE: ${{ needs.update-data.outputs.retry_scope }}
     steps: *weather_steps
