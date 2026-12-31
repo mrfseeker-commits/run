@@ -23,14 +23,26 @@ def morning_times(key):
     return [f"{key}{hour:02d}00" for hour in range(4, 9)]
 
 
-def read_saved_dates(path, keys, value_field):
-    """Read only matching forecast dates, including the legacy single-date file."""
+def read_bundle(path):
     try:
         prior = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    if not isinstance(prior, dict):
-        return {}
+    return prior if isinstance(prior, dict) else {}
+
+
+def needs_selection(path, key):
+    # The active morning changes at 07:00 even when tomorrow was prefetched.
+    # Retain the top-level view for clients that do not read forecasts[key].
+    bundle = read_bundle(path)
+    entries = bundle.get("forecasts")
+    return (isinstance(entries, dict) and key in entries and
+            bundle.get("target_date") != key)
+
+
+def read_saved_dates(path, keys, value_field):
+    """Read only matching forecast dates, including the legacy single-date file."""
+    prior = read_bundle(path)
     entries = prior.get("forecasts")
     if not isinstance(entries, dict):
         entries = {prior.get("target_date", ""): prior}
@@ -163,8 +175,11 @@ def check(now, scope=""):
     if scope != "kma":
         services = read_saved_dates("service_weather_data.json", keys, "services")
         compare = comparison_due(now, key, services.get(key, {}))
-    print(f"Weather check {stamp(now)} target={key} short={short} ultra={ultra} comparison={compare}")
-    return short or ultra or compare
+    rotate = ((scope != "comparison" and needs_selection("weather_data.json", key)) or
+              (scope != "kma" and needs_selection("service_weather_data.json", key)))
+    print(f"Weather check {stamp(now)} target={key} short={short} ultra={ultra} "
+          f"comparison={compare} rotate={rotate}")
+    return short or ultra or compare or rotate
 
 
 if __name__ == "__main__":

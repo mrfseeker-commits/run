@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from weather_plan import (base_candidates, cached_hours, comparison_due, forecast_days,
-                          get_kst_now, missing_short_hours, morning_times, read_saved_dates,
+                          get_kst_now, missing_short_hours, morning_times, needs_selection, read_saved_dates,
                           short_requests, stamp, ultra_due, ultra_issue)
 from dotenv import load_dotenv
 
@@ -164,7 +164,7 @@ class NaverCompareFetcher:
             "source_url": cls.BASE_URL.format(region_code=NAVER_COMPARE_REGION_CODE),
             "target_hours": "04:00-08:00",
             "target_date": target_date or "",
-            "updated_at": datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
+            "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             "services": services,
         }
 
@@ -437,7 +437,7 @@ def collect_weather(now, keys, preferred):
             days[key] = saved[key]
     # An ultra-only check can leave a valid short bulletin unchanged.
     retryable = network_failure and not stopped
-    if refreshed and days:
+    if days and (refreshed or (preferred in days and needs_selection(OUTPUT_FILE, preferred))):
         wrote = save_date_bundle(OUTPUT_FILE, days, preferred)
         print("KMA refreshed:" if wrote else "KMA unchanged:", ", ".join(sorted(days)))
     if preferred not in days:
@@ -513,6 +513,8 @@ def main(*, kma_only=False, comparison_only=False):
                 return COMPARISON_NETWORK_DOWN if weather_ok else COMPARISON_NETWORK_KMA_ERROR
             if not comparison_ok and comparison_only:
                 return 1
+        elif needs_selection(SERVICE_OUTPUT_FILE, preferred):
+            save_date_bundle(SERVICE_OUTPUT_FILE, saved, preferred)
     if retryable:
         return KMA_NETWORK_PARTIAL if weather_ok else KMA_NETWORK_DOWN
     if not weather_ok:

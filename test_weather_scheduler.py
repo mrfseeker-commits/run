@@ -202,10 +202,10 @@ class SchedulerTest(unittest.TestCase):
         self.now = self.now.replace(hour=14)
         self.assertEqual(self.simulate(forecast("20261226")), 0)
         self.fresh_services()
-        read = plan.read_saved_dates
-        def temp_read(path, *args):
-            return read(self.kma if path == "weather_data.json" else self.services, *args)
-        with patch.object(plan, "read_saved_dates", temp_read), redirect_stdout(io.StringIO()):
+        read = plan.read_bundle
+        def temp_read(path):
+            return read(self.kma if path == "weather_data.json" else self.services)
+        with patch.object(plan, "read_bundle", temp_read), redirect_stdout(io.StringIO()):
             self.assertFalse(plan.check(self.now))
             self.services.unlink()
             self.assertTrue(plan.check(self.now))
@@ -214,6 +214,22 @@ class SchedulerTest(unittest.TestCase):
             self.kma.unlink()
             self.assertTrue(plan.check(self.now))
             self.assertFalse(plan.check(self.now, "comparison"))
+
+    def test_seven_selects_prefetched_morning_without_calling_providers(self):
+        self.now = self.now.replace(hour=6, minute=57)
+        self.assertEqual(self.simulate(forecast("20261225", "20261226"),
+                                       select_hours(forecast("20261225"), "0700", ultra=True)), 0)
+        today = self.fresh_services()
+        self.now += timedelta(minutes=15)
+        tomorrow = self.fresh_services()
+        w.save_date_bundle(self.services, {"20261225": today, "20261226": tomorrow}, "20261225")
+        self.compare.reset_mock()
+        self.get.reset_mock()
+        self.assertEqual(self.simulate(), 0)
+        for path in (self.kma, self.services):
+            self.assertEqual(json.loads(path.read_text())["target_date"], "20261226")
+        self.get.assert_not_called()
+        self.compare.assert_not_called()
 
     def test_retry_only_comparison_when_kma_is_fresh(self):
         self.now = self.now.replace(hour=14)
