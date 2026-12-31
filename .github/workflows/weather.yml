@@ -4,10 +4,6 @@ on:
   schedule:
     # 15 min, offset from :00. First check after the short bulletin is :12.
     - cron: '12,27,42,57 * * * *'
-  # Check the production path once on release, excluding data updates.
-  push:
-    branches: [main]
-    paths: [weather_plan.py]
   workflow_dispatch:
     inputs:
       verify_retry:
