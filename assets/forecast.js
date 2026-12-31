@@ -27,16 +27,41 @@ function forecastForDate(payload, dateKey) {
     return payload?.target_date === key ? payload : null;
 }
 
-function validateForecast(data, dateKey) {
+function validIssue(value, now) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$/.test(value)) return false;
+    const ms = Date.parse(value);
+    return ms <= now && new Date(ms + 9 * 3600000).toISOString().slice(0, 16) === value.slice(0, 16);
+}
+
+function validateForecast(data, dateKey, now = Date.now()) {
     if (data?.target_date !== dateKey.replace(/-/g, '')) return 'pending';
-    if (!Array.isArray(data.rows) || data.rows.length !== forecastHours.length ||
+    if (!validIssue(data.issued_at, now) || !Array.isArray(data.rows) || data.rows.length !== forecastHours.length ||
         !data.rows.every((row, i) => row && row.time === forecastHours[i] &&
+            validIssue(row.issued_at ?? data.issued_at, now) &&
+            (row.issued_at ?? data.issued_at) <= data.issued_at &&
+            (row.pop_issued_at === undefined || (validIssue(row.pop_issued_at, now) &&
+                row.pop_issued_at <= (row.issued_at ?? data.issued_at))) &&
             Number.isFinite(row.temp) && row.temp >= -60 && row.temp <= 60 && Number.isFinite(row.wind) && row.wind >= 0 &&
             Number.isInteger(row.pop) && row.pop >= 0 && row.pop <= 100 &&
             Number.isInteger(row.pty) && row.pty >= 0 && row.pty <= 7 &&
-            ['Clear', 'Cloudy', 'Overcast'].includes(row.sky)) ||
-        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$/.test(data.issued_at || '')) return 'invalid';
+            ['Clear', 'Cloudy', 'Overcast'].includes(row.sky))) return 'invalid';
     return 'ready';
+}
+
+function forecastDelay(row, key, now = Date.now()) {
+    const hour = 3600000;
+    const issued = Date.parse(row.issued_at);
+    const pop = Date.parse(row.pop_issued_at || row.issued_at);
+    // Allow time for the scheduled collection and deployment. A bulletin
+    // cannot cover a forecast hour at or before its own issue time.
+    const cutoff = Math.min(now - 45 * 60000, Date.parse(key + 'T' + row.time + '+09:00') - 1);
+    const anchor = Date.parse(key + 'T02:00+09:00');
+    const due = anchor + Math.floor((cutoff - anchor) / (3 * hour)) * 3 * hour;
+    if (issued < due || now - issued >= 6 * hour)
+        return '예보 갱신 지연 · ' + Math.floor((now - issued) / hour) + '시간 전 발표 자료입니다.';
+    if (pop < due || now - pop >= 6 * hour)
+        return '강수확률 갱신 지연 · ' + Math.floor((now - pop) / hour) + '시간 전 발표 자료입니다.';
+    return '';
 }
 
 const RUN_START_MINUTES = 5 * 60 + 30;

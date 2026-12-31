@@ -119,13 +119,75 @@ class SchedulerTest(unittest.TestCase):
             self.assertEqual(self.simulate(), 1)
         self.get.assert_not_called()
 
-    def test_incomplete_today_uses_prior_issue_only_for_today(self):
+    def test_incomplete_today_preserves_fallback_but_flags_missing_05_issue(self):
         self.now = self.now.replace(hour=6)
-        self.assertEqual(self.simulate(forecast("20261226"), forecast("20261225"), ValueError()), 0)
+        self.assertEqual(self.simulate(forecast("20261226"), forecast("20261225"), ValueError()), 1)
         days = json.loads(self.kma.read_text())["forecasts"]
         self.assertEqual(days["20261225"]["issued_at"], "2026-12-25T02:00+09:00")
         self.assertEqual(days["20261226"]["issued_at"], "2026-12-25T05:00+09:00")
         self.sleep.assert_not_called()
+
+    def test_inactive_day_alone_does_not_pass(self):
+        self.now = self.now.replace(hour=14)
+        self.assertEqual(self.simulate(forecast("20261225"), ValueError()), 1)
+        self.assertNotIn("20261226", json.loads(self.kma.read_text())["forecasts"])
+
+    def test_midday_missed_bulletin_is_recovered_once(self):
+        self.now = datetime.fromisoformat("2026-12-31T08:17+09:00")
+        self.assertEqual(self.simulate(forecast("20270101")), 0)
+        self.now = self.now.replace(hour=14, minute=52)
+        self.get.reset_mock()
+        self.get.side_effect = [forecast("20270101")]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(w.main(recovery=True), 0)
+            self.assertEqual(w.main(recovery=True), 0)
+        self.get.assert_called_once()
+        self.assertEqual(self.compare.call_count, 2)
+        for row in json.loads(self.kma.read_text())["rows"]:
+            self.assertEqual(row["pop_issued_at"], "2026-12-31T14:00+09:00")
+
+    def test_late_check_leaves_dawn_and_primary_grace_period_alone(self):
+        with redirect_stdout(io.StringIO()):
+            for hour, minute in [(5, 52), (7, 59), (14, 17), (14, 44)]:
+                self.now = self.now.replace(hour=hour, minute=minute)
+                self.assertEqual(w.main(recovery=True), 0)
+        self.get.assert_not_called()
+        self.compare.assert_not_called()
+
+    def test_older_short_bulletin_cannot_hide_behind_recent_ultra(self):
+        self.now = self.now.replace(hour=5, minute=13)
+        slots = {f"0{h}:00": {"issued_at": "2026-12-25T04:30+09:00",
+                               "pop_issued_at": "2026-12-25T02:00+09:00"} for h in range(4, 9)}
+        self.assertEqual(w.missing_short_hours(self.now, "20261225", slots),
+                         ["06:00", "07:00", "08:00"])
+
+    def test_unchanged_bundles_have_no_timestamp_only_write(self):
+        self.now = self.now.replace(hour=14)
+        self.compare.side_effect = None
+        self.compare.return_value = {"20261226": {"target_date": "20261226", "services": [
+            {"provider_code": "TWC", "rows": [{"time": "12/26 06:00",
+                                               "updated_at": "2026-12-25 14:00"}]}]}}
+        self.assertEqual(self.simulate(forecast("20261226")), 0)
+        self.compare.return_value["20261226"]["updated_at"] = "2026-12-25 05:50 UTC"
+        with patch.object(w, "save_json") as write:
+            self.assertEqual(self.simulate(forecast("20261226")), 0)
+            write.assert_not_called()
+
+    def test_no_success_for_stale_fallback_after_network_outage(self):
+        self.now = self.now.replace(hour=14)
+        self.assertEqual(self.simulate(requests.ConnectTimeout(), requests.ConnectTimeout(),
+                                       forecast("20261226")), w.KMA_NETWORK_DOWN)
+        self.assertEqual(json.loads(self.kma.read_text())["issued_at"], "2026-12-25T11:00+09:00")
+
+    def test_repeated_05_bulletin_can_confirm_only_06_to_08(self):
+        self.now = self.now.replace(hour=5, minute=13)
+        def latest():
+            return select_hours(forecast("20261225", "20261226"), "0600")
+        self.assertEqual(self.simulate(latest(), forecast("20261225", "20261226"), ValueError()), 0)
+        self.now = self.now.replace(minute=43)
+        with patch.object(w, "save_json") as write:
+            self.assertEqual(self.simulate(latest(), ValueError()), 0)
+            write.assert_not_called()
 
     def test_incomplete_data_and_older_issue_do_not_replace_cache(self):
         prior = dict(target_date="20261225", issued_at="2026-12-25T02:00+09:00",

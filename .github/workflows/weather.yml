@@ -8,6 +8,9 @@ on:
     - cron: '47 17,19 * * *'
     - cron: '37 18 * * *'
     - cron: '13,43 20 * * *'
+    # Daytime fallback only. The collector checks main after acquiring the
+    # concurrency slot and skips all API calls for an up-to-date bulletin.
+    - cron: '52 2,5,8,11,14,23 * * *'
   workflow_dispatch:
     inputs:
       verify_retry:
@@ -24,6 +27,7 @@ permissions:
   contents: write
 
 env:
+  WEATHER_RECOVERY: ${{ github.event.schedule == '52 2,5,8,11,14,23 * * *' && 'true' || 'false' }}
   VERIFY_RETRY: ${{ inputs.verify_retry && 'true' || 'false' }}
 
 jobs:

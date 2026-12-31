@@ -64,6 +64,12 @@
     let selected = 2, weather = null, providers = [], air, sunrise = null;
     const hero = document.querySelector('.hero');
     const timeline = $('timeline');
+    let fetchWarning = '';
+    function updateStatus() {
+        if (!weather) return;
+        const delay = forecastDelay(weather[selected], dateKey);
+        text('forecast-status', [fetchWarning, delay].filter(Boolean).join(' '));
+    }
     function renderConditions() {
         const sample = air?.rows[selected];
         const grade = sample && window.RunAir.grade(sample.pm10, sample.pm25);
@@ -95,10 +101,7 @@
         text('issue', row.time.slice(0, 2) + '시 예보 · 기상청 ' +
             (ultra ? '초단기 ' : '단기 ') + stamp(issued) +
             (ultra ? ' 기준 · 강수확률은 단기 ' + stamp(pop) + ' 발표분' : ' 발표'));
-        const age = Math.floor((Date.now() - Date.parse(issued)) / 3600000);
-        const popAge = Math.floor((Date.now() - Date.parse(pop)) / 3600000);
-        text('forecast-status', age >= 6 ? '예보 갱신 지연 · ' + age + '시간 전 발표 자료입니다.' :
-            popAge >= 6 ? '강수확률 갱신 지연 · ' + popAge + '시간 전 발표 자료입니다.' : '');
+        updateStatus();
         for (const [i, button] of Array.from(timeline.children).entries()) {
             button.setAttribute('aria-pressed', String(i === index));
         }
@@ -197,6 +200,13 @@
     }
 
     function unavailable(message, retry) {
+        if (retry && weather) {
+            fetchWarning = '갱신 실패 · 마지막으로 확인한 예보입니다.';
+            $('retry').hidden = false;
+            updateStatus();
+            return;
+        }
+        fetchWarning = '';
         weather = null;
         hero.dataset.weather = '';
         $('sunrise-track').hidden = true;
@@ -250,7 +260,13 @@
                     '기상청 예보가 불완전해 표시할 수 없습니다.', true);
             }
             // Legacy single-issue bundles are still supported.
-            weather = data.rows.map(row => ({...row, issued_at: row.issued_at || data.issued_at}));
+            const next = data.rows.map(row => ({...row, issued_at: row.issued_at || data.issued_at}));
+            if (weather && next.some((row, i) => row.issued_at < weather[i].issued_at ||
+                    (row.pop_issued_at || row.issued_at) < (weather[i].pop_issued_at || weather[i].issued_at))) {
+                return unavailable('이전 발표 자료입니다.', true);
+            }
+            weather = next;
+            fetchWarning = '';
             $('retry').hidden = true;
             renderTimeline();
             renderOutfit();
@@ -283,7 +299,10 @@
             text('training-label', relative + ' 훈련');
             if ($('schedule-panel').hidden) showView('weather');
         }
-        if (!changed && !force && now - lastCheck >= 0 && now - lastCheck < 300000) return;
+        if (!changed && !force && now - lastCheck >= 0 && now - lastCheck < 300000) {
+            updateStatus();
+            return;
+        }
         lastCheck = now.getTime();
         if (changed) {
             dateKey = key;
